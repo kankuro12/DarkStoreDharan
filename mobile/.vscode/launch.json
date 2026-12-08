@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "Customer dev (LAN server)", "request": "launch", "type": "dart", "program": "lib/main.dart", "args": ["--flavor", "customerDev"] },
+    { "name": "Vendor dev (LAN server)", "request": "launch", "type": "dart", "program": "lib/main.dart", "args": ["--flavor", "vendorDev"] },
+    { "name": "Rider dev (LAN server)", "request": "launch", "type": "dart", "program": "lib/main.dart", "args": ["--flavor", "riderDev"] },
+    { "name": "Customer prod (live site)", "request": "launch", "type": "dart", "program": "lib/main.dart", "args": ["--flavor", "customerProd"] },
+    { "name": "Vendor prod (live site)", "request": "launch", "type": "dart", "program": "lib/main.dart", "args": ["--flavor", "vendorProd"] },
+    { "name": "Rider prod (live site)", "request": "launch", "type": "dart", "program": "lib/main.dart", "args": ["--flavor", "riderProd"] }
+  ]
+}

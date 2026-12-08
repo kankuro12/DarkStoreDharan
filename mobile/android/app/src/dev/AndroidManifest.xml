@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- dev flavor only: allow plain http so the app can reach `php artisan serve` on the LAN.
+         The prod flavor stays https-only. -->
+    <application android:usesCleartextTraffic="true"/>
+</manifest>
