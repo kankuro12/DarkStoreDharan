@@ -19,9 +19,7 @@
     <meta name="twitter:title" content="{{ $title ?? ($storeSettings['default_meta_title'] ?? 'DarkStore Dharan') }}">
     <meta name="twitter:description" content="{{ $metaDescription ?? ($storeSettings['default_meta_description'] ?? 'Fast local delivery.') }}">
 
-    @if(isset($storeSettings['store_favicon']))
-        <link rel="icon" href="{{ asset('storage/' . $storeSettings['store_favicon']) }}">
-    @endif
+    <link rel="icon" href="{{ isset($storeSettings['store_favicon']) ? asset('storage/' . $storeSettings['store_favicon']) : asset('images/logo-icon.png') }}">
     
     <!-- Modern Typography: Inter & Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -97,9 +95,7 @@
                                 <img src="{{ asset('storage/' . $storeSettings['store_icon']) }}" alt="Icon" class="w-full h-full object-cover">
                             </div>
                         @else
-                            <div class="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center">
-                                <svg class="w-5 h-5 fill-amber-400" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                            </div>
+                            <img src="{{ asset('images/logo-icon.png') }}" alt="DarkStore" class="w-9 h-9">
                         @endif
                         <span class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-950 leading-none">
                             {{ $storeSettings['store_name'] ?? 'darkstore.np' }}

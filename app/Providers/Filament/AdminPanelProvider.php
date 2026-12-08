@@ -30,6 +30,8 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->brandName('DarkStore Dharan Operations Hub')
+            ->brandLogo(fn () => new \Illuminate\Support\HtmlString('<span style="display:flex;align-items:center;gap:.5rem;font-weight:700"><img src="'.asset('images/logo-icon.png').'" alt="" style="height:2rem">DarkStore Dharan Operations Hub</span>'))
+            ->favicon(asset('images/logo-icon.png'))
             ->colors([
                 'primary' => Color::Amber,
             ])

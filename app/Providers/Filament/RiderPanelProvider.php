@@ -37,6 +37,8 @@ class RiderPanelProvider extends PanelProvider
             ->authGuard('delivery')
             ->authPasswordBroker('delivery_agents')
             ->brandName('DarkStore Rider')
+            ->brandLogo(fn () => new \Illuminate\Support\HtmlString('<span style="display:flex;align-items:center;gap:.5rem;font-weight:700"><img src="'.asset('images/logo-icon.png').'" alt="" style="height:2rem">DarkStore Rider</span>'))
+            ->favicon(asset('images/logo-icon.png'))
             ->colors([
                 'primary' => Color::Emerald,
             ])

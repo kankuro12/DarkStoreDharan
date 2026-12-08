@@ -34,6 +34,8 @@ class VendorPanelProvider extends PanelProvider
             ->authGuard('vendor')
             ->authPasswordBroker('vendors')
             ->brandName('DarkStore Supplier Portal')
+            ->brandLogo(fn () => new \Illuminate\Support\HtmlString('<span style="display:flex;align-items:center;gap:.5rem;font-weight:700"><img src="'.asset('images/logo-icon.png').'" alt="" style="height:2rem">DarkStore Supplier Portal</span>'))
+            ->favicon(asset('images/logo-icon.png'))
             ->colors([
                 'primary' => Color::Indigo,
             ])
