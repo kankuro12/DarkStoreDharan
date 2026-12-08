@@ -116,4 +116,5 @@ Mail accounts created in DirectAdmin (`mail.darkstorenepal.com`, SMTP 587):
 
 - Assets are committed for this Node-less host; wire a CI/build step if one is added.
 - Queue runs per-minute via cron (`--stop-when-empty`), not as a long-lived daemon.
-- No Redis installed; cache/session/queue all use the database driver.
+- Redis is per-account on the unix socket `/home2/darkstor/.redis/redis.sock`; **session** and **cache** use it (phpredis), while the **queue** still uses the database driver.
+- `CURATOR_DEFAULT_DISK=public` so media uploaded through the panel is stored on the public disk and renders on the storefront (otherwise `FILESYSTEM_DISK=local` would put it on the private disk).
