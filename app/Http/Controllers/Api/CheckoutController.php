@@ -28,12 +28,14 @@ class CheckoutController extends Controller
             'items' => 'nullable|array',
             'items.*.variant_id' => 'required_with:items|integer|exists:product_variants,id',
             'items.*.quantity' => 'required_with:items|integer|min:1',
+            'coupon_code' => 'nullable|string|max:50',
         ]);
 
         $result = $this->cartService->validateCheckout(
             cityId: (int) $validated['city_id'],
             addressId: isset($validated['address_id']) ? (int) $validated['address_id'] : null,
-            overrideItems: $validated['items'] ?? null
+            overrideItems: $validated['items'] ?? null,
+            couponCode: $validated['coupon_code'] ?? null
         );
 
         return response()->json($result);
@@ -50,11 +52,13 @@ class CheckoutController extends Controller
             'address' => 'required_without:address_id|array',
             'address.full_name' => 'required_with:address|string|max:100',
             'address.phone' => 'required_with:address|string|max:20',
-            'address.area' => 'nullable|string|max:100',
             'address.street' => 'required_with:address|string|max:150',
             'address.landmark' => 'nullable|string|max:150',
             'address.delivery_zone_id' => 'nullable|integer|exists:delivery_zones,id',
             'address.delivery_notes' => 'nullable|string|max:500',
+            // Optional GPS pin from the mobile app so the rider can navigate to the door.
+            'address.latitude' => 'nullable|numeric|between:-90,90|required_with:address.longitude',
+            'address.longitude' => 'nullable|numeric|between:-180,180|required_with:address.latitude',
             'items' => 'nullable|array',
             'items.*.variant_id' => 'required_with:items|integer|exists:product_variants,id',
             'items.*.quantity' => 'required_with:items|integer|min:1',

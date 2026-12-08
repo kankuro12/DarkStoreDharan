@@ -17,10 +17,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
 class DeliveryAgent extends Authenticatable implements FilamentUser
 {
-    use HasFactory, HasKyc, Notifiable;
+    use HasApiTokens, HasFactory, HasKyc, Notifiable;
 
     protected $fillable = [
         'name',

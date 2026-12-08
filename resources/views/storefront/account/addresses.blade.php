@@ -116,13 +116,11 @@
                     </div>
                     <div>
                         <label for="address-zone" class="block font-bold text-slate-700 mb-1.5">Area / Chowk / Ward *</label>
-                        {{-- Preset by admin per city; free text only for cities with no areas set up yet. --}}
+                        {{-- Preset by admin per city; there is no free-text area. --}}
                         <select name="delivery_zone_id" id="address-zone" required class="w-full rounded-xl border border-slate-300 p-3 bg-white focus:border-slate-900 focus:outline-none text-xs">
                             <option value="">Select city first</option>
                         </select>
-                        <input type="text" name="area" id="address-area" disabled class="hidden w-full rounded-xl border border-slate-300 p-3 focus:border-slate-900 focus:outline-none text-xs" placeholder="e.g. Bhanuchowk / Ward 3">
                         @error('delivery_zone_id')<p class="mt-1 text-[11px] text-red-600">{{ $message }}</p>@enderror
-                        @error('area')<p class="mt-1 text-[11px] text-red-600">{{ $message }}</p>@enderror
                     </div>
                 </div>
 
@@ -162,18 +160,13 @@
         const zoneSelect = document.getElementById('address-zone');
         const zones = cityZones[citySelect.value] || [];
 
-        const areaInput = document.getElementById('address-area');
-        const hasZones = zones.length > 0 || !citySelect.value;
-
-        // Cities with preset areas: dropdown only. Cities without any yet: typed area.
-        zoneSelect.classList.toggle('hidden', !hasZones);
-        zoneSelect.disabled = !hasZones;
-        areaInput.classList.toggle('hidden', hasZones);
-        areaInput.disabled = hasZones;
-        areaInput.required = !hasZones;
-
         if (!citySelect.value) {
             zoneSelect.innerHTML = '<option value="">Select city first</option>';
+            return;
+        }
+
+        if (zones.length === 0) {
+            zoneSelect.innerHTML = '<option value="" disabled selected>No delivery areas listed for this city yet</option>';
             return;
         }
 
@@ -202,7 +195,6 @@
         document.getElementById('address-full-name').value = data.full_name ?? '';
         document.getElementById('address-phone').value = data.phone ?? '';
         document.getElementById('address-city').value = data.city_id ?? '';
-        document.getElementById('address-area').value = data.area ?? '';
         document.getElementById('address-street').value = data.street ?? '';
         document.getElementById('address-landmark').value = data.landmark ?? '';
         document.getElementById('address-notes').value = data.delivery_notes ?? '';

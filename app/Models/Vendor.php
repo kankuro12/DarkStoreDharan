@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
 /**
  * A consignment supplier. Customers never see vendors: products are sold as DarkStore's own,
@@ -22,7 +23,7 @@ use Illuminate\Notifications\Notifiable;
  */
 class Vendor extends Authenticatable implements FilamentUser, HasName
 {
-    use HasKyc, Notifiable, SoftDeletes;
+    use HasApiTokens, HasKyc, Notifiable, SoftDeletes;
 
     protected $fillable = [
         'legal_name', 'trade_name', 'business_type', 'registration_number', 'registration_authority',

@@ -83,11 +83,40 @@ class DeliveryAreaTest extends TestCase
         }
     }
 
-    public function test_city_without_preset_areas_still_accepts_typed_area(): void
+    public function test_city_without_preset_areas_refuses_new_addresses(): void
     {
-        $order = $this->placeOrder(['area' => 'Putali Line']);
+        try {
+            $this->placeOrder(['area' => 'Putali Line']);
+            $this->fail('Order placed in a city with no admin-managed areas');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('delivery_zone_id', $e->errors());
+        }
+    }
 
-        $this->assertSame('Putali Line', $order->address->area);
+    public function test_api_order_needs_an_admin_area(): void
+    {
+        $payload = [
+            'city_id' => $this->city->id,
+            'items' => [['variant_id' => $this->variant->id, 'quantity' => 1]],
+            'payment_method' => 'cod',
+            'address' => ['full_name' => 'Aayush', 'phone' => '9800000001', 'street' => 'House 4', 'area' => 'Typed'],
+        ];
+
+        $this->postJson('/api/orders', $payload)->assertUnprocessable()->assertJsonValidationErrors('delivery_zone_id');
+
+        $payload['address']['delivery_zone_id'] = $this->zone()->id;
+        $this->postJson('/api/orders', $payload)->assertCreated();
+    }
+
+    public function test_checkout_page_without_areas_explains_instead_of_offering_a_text_box(): void
+    {
+        $this->withSession(['cart.city_id' => $this->city->id, 'cart.items' => [$this->variant->id => ['variant_id' => $this->variant->id, 'quantity' => 1]]]);
+
+        $this->actingAs($this->customer, 'customer')
+            ->get(route('storefront.checkout.show'))
+            ->assertOk()
+            ->assertSee('listed delivery areas for', false)
+            ->assertDontSee('name="area"', false);
     }
 
     public function test_saved_address_must_pick_preset_area(): void

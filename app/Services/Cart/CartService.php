@@ -325,7 +325,7 @@ class CartService
     /**
      * Validate cart for checkout per Section 30 API specification (§30).
      */
-    public function validateCheckout(int $cityId, ?int $addressId = null, ?array $overrideItems = null): array
+    public function validateCheckout(int $cityId, ?int $addressId = null, ?array $overrideItems = null, ?string $couponCode = null): array
     {
         $city = City::with('activeWarehouses')->findOrFail($cityId);
         $address = $addressId ? Address::with('deliveryZone')->find($addressId) : null;
@@ -334,7 +334,8 @@ class CartService
         $rawItems = $overrideItems ?? array_values($this->getItems());
 
         $warehouseIds = $city->activeWarehouses->pluck('id')->toArray();
-        $couponCode = $this->getAppliedCoupon();
+        // Stateless clients (the mobile app) send their coupon; web falls back to the session's.
+        $couponCode = filled($couponCode) ? $couponCode : $this->getAppliedCoupon();
 
         $pricing = $this->pricingService->calculate($cityId, $rawItems, $couponCode, $zoneId);
 
@@ -386,6 +387,7 @@ class CartService
             'discount' => $pricing['discount'],
             'delivery_fee' => $pricing['delivery_fee'],
             'total' => $pricing['grand_total'],
+            'coupon_code' => $pricing['coupon']?->code,
             'estimated_delivery' => "{$estMin} minutes",
             'payment_methods' => [
                 'prepaid' => $paymentMethods['prepaid'],

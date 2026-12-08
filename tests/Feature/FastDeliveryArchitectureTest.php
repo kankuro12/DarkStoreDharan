@@ -10,6 +10,8 @@ use App\Jobs\ReleaseExpiredReservations;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\City;
+use App\Models\Coupon;
+use App\Models\DeliveryZone;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Product;
@@ -34,6 +36,8 @@ class FastDeliveryArchitectureTest extends TestCase
     protected City $dharan;
 
     protected City $biratnagar;
+
+    protected DeliveryZone $dharanZone;
 
     protected Warehouse $whDharan;
 
@@ -60,6 +64,9 @@ class FastDeliveryArchitectureTest extends TestCase
             'free_delivery_minimum' => 500.00,
             'estimated_delivery_minutes' => 30,
         ]);
+
+        // Addresses must use an admin-managed area; same fee as the city default so totals are unchanged.
+        $this->dharanZone = DeliveryZone::create(['city_id' => $this->dharan->id, 'name' => 'Bhanuchowk', 'delivery_fee' => 40.00]);
 
         $this->biratnagar = City::create([
             'name' => 'Biratnagar',
@@ -292,6 +299,35 @@ class FastDeliveryArchitectureTest extends TestCase
     }
 
     /**
+     * Stateless clients (mobile app) preview a coupon by sending it with the validation request.
+     */
+    public function test_checkout_validation_applies_coupon_sent_in_request(): void
+    {
+        Coupon::create([
+            'code' => 'SAVE20',
+            'discount_type' => 'fixed',
+            'discount_value' => 20,
+            'minimum_order' => 0,
+            'status' => 'active',
+        ]);
+
+        $response = $this->postJson('/api/checkout/validate', [
+            'city_id' => $this->dharan->id,
+            'items' => [
+                ['variant_id' => $this->cokeVariant->id, 'quantity' => 2],
+            ],
+            'coupon_code' => 'save20',
+        ]);
+
+        $response->assertOk()->assertJson([
+            'subtotal' => 170.00,
+            'discount' => 20.00,
+            'total' => 190.00,
+            'coupon_code' => 'SAVE20',
+        ]);
+    }
+
+    /**
      * Test 6: Multi-level COD resolution engine (§10, §11, §38.4).
      */
     public function test_cod_resolution_engine_blocks_cod_when_order_exceeds_limit(): void
@@ -337,7 +373,7 @@ class FastDeliveryArchitectureTest extends TestCase
             'address' => [
                 'full_name' => 'Bishal Rai',
                 'phone' => '9800000001',
-                'area' => 'Bhanuchowk',
+                'delivery_zone_id' => $this->dharanZone->id,
                 'street' => 'College Road',
             ],
         ];
@@ -383,7 +419,7 @@ class FastDeliveryArchitectureTest extends TestCase
             'address' => [
                 'full_name' => 'Online Payer',
                 'phone' => '9800000002',
-                'area' => 'BPKIHS',
+                'delivery_zone_id' => $this->dharanZone->id,
                 'street' => 'Hospital Lane',
             ],
         ]);
@@ -427,7 +463,7 @@ class FastDeliveryArchitectureTest extends TestCase
             'city_id' => $this->dharan->id,
             'items' => [['variant_id' => $this->cokeVariant->id, 'quantity' => 1]],
             'payment_method' => 'cod',
-            'address' => ['full_name' => 'Victim', 'phone' => '9800000003', 'area' => 'Bhanuchowk', 'street' => 'Main Road'],
+            'address' => ['full_name' => 'Victim', 'phone' => '9800000003', 'delivery_zone_id' => $this->dharanZone->id, 'street' => 'Main Road'],
         ]);
 
         $this->getJson("/api/orders/{$order->id}")->assertNotFound();
@@ -442,6 +478,43 @@ class FastDeliveryArchitectureTest extends TestCase
             'payment_method' => 'cod',
             'address_id' => $order->address_id,
         ]);
+    }
+
+    /**
+     * The mobile app can attach the customer's GPS pin; riders get a maps link from it.
+     */
+    public function test_api_order_stores_shared_gps_location_for_the_rider(): void
+    {
+        $response = $this->postJson('/api/orders', [
+            'city_id' => $this->dharan->id,
+            'items' => [['variant_id' => $this->cokeVariant->id, 'quantity' => 1]],
+            'payment_method' => 'cod',
+            'address' => [
+                'full_name' => 'Pinned Customer',
+                'phone' => '9800000009',
+                'delivery_zone_id' => $this->dharanZone->id,
+                'street' => 'Main Road',
+                'latitude' => 26.8125,
+                'longitude' => 87.2836,
+            ],
+        ]);
+
+        $response->assertCreated();
+        $address = Order::where('order_number', $response->json('order.order_number'))->firstOrFail()->address;
+
+        $this->assertSame('26.8125', $address->latitude);
+        $this->assertSame('87.2836', $address->longitude);
+        $this->assertSame('https://www.google.com/maps/search/?api=1&query=26.8125%2C87.2836', $address->map_url);
+    }
+
+    public function test_api_order_rejects_half_a_gps_location(): void
+    {
+        $this->postJson('/api/orders', [
+            'city_id' => $this->dharan->id,
+            'items' => [['variant_id' => $this->cokeVariant->id, 'quantity' => 1]],
+            'payment_method' => 'cod',
+            'address' => ['full_name' => 'X', 'phone' => '9800000010', 'delivery_zone_id' => $this->dharanZone->id, 'street' => 'B', 'latitude' => 26.8],
+        ])->assertUnprocessable()->assertJsonValidationErrors('address.longitude');
     }
 
     /**
@@ -529,7 +602,7 @@ class FastDeliveryArchitectureTest extends TestCase
             'address' => [
                 'full_name' => 'Returner',
                 'phone' => '9800000099',
-                'area' => 'Bhanuchowk',
+                'delivery_zone_id' => $this->dharanZone->id,
                 'street' => 'Line 1',
             ],
         ]);
@@ -602,7 +675,7 @@ class FastDeliveryArchitectureTest extends TestCase
             'address' => [
                 'full_name' => 'Tracking Tester',
                 'phone' => '9811111111',
-                'area' => 'Bhanuchowk',
+                'delivery_zone_id' => $this->dharanZone->id,
                 'street' => 'Line 2',
             ],
         ]);

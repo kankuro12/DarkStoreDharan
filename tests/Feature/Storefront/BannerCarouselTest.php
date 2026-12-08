@@ -37,6 +37,22 @@ class BannerCarouselTest extends TestCase
         $this->assertStringNotContainsString('sm:w-[85%]', $html);
     }
 
+    public function test_cities_api_lists_banners_with_absolute_image_urls(): void
+    {
+        $this->city->update(['banners' => [
+            ['image_url' => '/b1.jpg', 'link_url' => '/help'],
+            ['image_url' => 'https://cdn.example.com/b2.jpg', 'link_url' => ''],
+            ['image_url' => '', 'link_url' => '/ignored'],
+        ]]);
+
+        $this->getJson('/api/cities')
+            ->assertOk()
+            ->assertJsonPath('cities.0.banners', [
+                ['image_url' => url('/b1.jpg'), 'link_url' => '/help'],
+                ['image_url' => 'https://cdn.example.com/b2.jpg', 'link_url' => null],
+            ]);
+    }
+
     public function test_single_banner_has_no_dots_or_auto_scroll(): void
     {
         $this->city->update(['banners' => [['image_url' => '/b1.jpg', 'link_url' => null]]]);

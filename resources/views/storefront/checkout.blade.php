@@ -88,10 +88,10 @@
                             </select>
                             <p class="mt-1 text-[11px] text-slate-500">Don&rsquo;t see your area? We may not deliver there yet.</p>
                         @else
-                            <input id="delivery-area" type="text" name="area" value="{{ old("area") }}" required class="w-full rounded-xl border border-slate-300 p-3 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none text-xs transition" placeholder="e.g. Bhanuchowk / Ward 3">
+                            {{-- No admin areas yet: new addresses can't be accepted for this city. --}}
+                            <p id="delivery-area" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800">We haven&rsquo;t listed delivery areas for {{ $city->name }} yet, so we can&rsquo;t take new addresses here right now.</p>
                         @endif
                         @error("delivery_zone_id")<p class="mt-1 text-[11px] text-red-600">{{ $message }}</p>@enderror
-                        @error("area")<p class="mt-1 text-[11px] text-red-600">{{ $message }}</p>@enderror
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1.5">Street Address / House *</label>
@@ -333,7 +333,7 @@
     let currentTip = 0;
 
     function toggleNewAddressFieldsRequired(isRequired) {
-        const fields = document.querySelectorAll('#new-address-fields [name="full_name"], #new-address-fields [name="area"], #new-address-fields [name="delivery_zone_id"], #new-address-fields [name="street"], #new-address-fields [name="phone"]');
+        const fields = document.querySelectorAll('#new-address-fields [name="full_name"], #new-address-fields [name="delivery_zone_id"], #new-address-fields [name="street"], #new-address-fields [name="phone"]');
         fields.forEach(field => {
             if (isRequired) {
                 field.setAttribute('required', 'required');

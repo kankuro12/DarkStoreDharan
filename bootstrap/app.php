@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             UseCustomerGuard::class,
         ]);
+        $middleware->alias(['app.account' => \App\Http\Middleware\EnsureAppAccount::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

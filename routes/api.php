@@ -5,6 +5,9 @@ use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\CityController;
 use App\Http\Controllers\Api\HealthCheckController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\Partner\PartnerAccountController;
+use App\Http\Controllers\Api\Partner\RiderController;
+use App\Http\Controllers\Api\Partner\VendorController;
 use App\Http\Controllers\Api\PaymentCallbackController;
 use App\Http\Controllers\Api\ProductController;
 use Illuminate\Support\Facades\Route;
@@ -46,3 +49,71 @@ Route::post('/payments/callback', [PaymentCallbackController::class, 'handleCall
 
 // System Health & Observability (§44, §46)
 Route::get('/health', [HealthCheckController::class, 'index']);
+
+// Rider app (token sign-in; same rules as the /rider panel)
+Route::prefix('rider')->controller(RiderController::class)->group(function () {
+    Route::post('/login', 'login')->middleware('throttle:10,1');
+    Route::get('/signup/options', 'signupOptions');
+    Route::post('/signup/code', 'signupCode')->middleware('throttle:5,1'); // per IP, on top of OtpService's per-phone limit
+    Route::post('/signup', 'signup')->middleware('throttle:10,1');
+
+    Route::middleware(['auth:sanctum', 'app.account:rider'])->group(function () {
+        Route::get('/me', 'me');
+        Route::post('/logout', 'logout');
+        // Suspended riders may still finish bags already in their hands (the service enforces it).
+        Route::get('/deliveries', 'deliveries');
+        Route::post('/deliveries/{order}/{step}', 'step')
+            ->whereNumber('order')->whereIn('step', ['picked-up', 'out-for-delivery', 'delivered', 'failed']);
+    });
+
+    Route::middleware(['auth:sanctum', 'app.account:rider,approved'])->group(function () {
+        Route::post('/availability', 'availability');
+        Route::get('/offers', 'offers');
+        Route::post('/offers/{order}/accept', 'accept');
+        Route::post('/offers/{order}/decline', 'decline');
+        Route::get('/history', 'history');
+    });
+});
+
+// Vendor app (token sign-in; same rules as the /vendor panel, never any customer data)
+Route::prefix('vendor')->controller(VendorController::class)->group(function () {
+    Route::post('/login', 'login')->middleware('throttle:10,1');
+    Route::get('/signup/options', 'signupOptions');
+    Route::post('/signup/code', 'signupCode')->middleware('throttle:5,1'); // per IP, on top of OtpService's per-phone limit
+    Route::post('/signup', 'signup')->middleware('throttle:10,1');
+
+    Route::middleware(['auth:sanctum', 'app.account:vendor'])->group(function () {
+        Route::get('/me', 'me');
+        Route::post('/logout', 'logout');
+    });
+
+    Route::middleware(['auth:sanctum', 'app.account:vendor,approved'])->group(function () {
+        Route::get('/dashboard', 'dashboard');
+        Route::get('/catalog-options', 'options');
+        Route::get('/products', 'products');
+        Route::post('/products', 'store');
+        Route::get('/products/{product}', 'product')->whereNumber('product');
+        Route::put('/products/{product}', 'update')->whereNumber('product');
+        Route::get('/sales', 'sales');
+    });
+});
+
+// Vendor and rider account self-service, identical for both apps: verification, documents, password, location.
+foreach (['rider', 'vendor'] as $kind) {
+    Route::prefix($kind)->controller(PartnerAccountController::class)->group(function () use ($kind) {
+        Route::post('/password/code', 'passwordCode')->defaults('kind', $kind)->middleware('throttle:5,1');
+        Route::post('/password/reset', 'passwordReset')->defaults('kind', $kind)->middleware('throttle:10,1');
+
+        Route::middleware(['auth:sanctum', "app.account:$kind"])->group(function () {
+            Route::get('/support', 'support');
+            Route::post('/password/change', 'changePassword');
+            Route::get('/verification', 'verification');
+            Route::put('/verification/profile', 'saveProfile');
+            Route::post('/verification/documents/{type}', 'uploadDocument');
+            Route::get('/verification/documents/{type}/{side}', 'documentFile')->whereIn('side', ['front', 'back']);
+            Route::post('/verification/submit', 'submit');
+            Route::get('/location', 'location');
+            Route::post('/location', 'requestLocation');
+        });
+    });
+}

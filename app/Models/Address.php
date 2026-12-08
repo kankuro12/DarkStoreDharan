@@ -54,6 +54,18 @@ class Address extends Model
         return $this->hasMany(Order::class);
     }
 
+    /**
+     * Google Maps link for the customer's shared GPS pin, or null when none was shared.
+     */
+    public function getMapUrlAttribute(): ?string
+    {
+        if (blank($this->latitude) || blank($this->longitude)) {
+            return null;
+        }
+
+        return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($this->latitude.','.$this->longitude);
+    }
+
     public function getFormattedAddressAttribute(): string
     {
         $parts = array_filter([$this->street, $this->area, $this->landmark, $this->city?->name]);

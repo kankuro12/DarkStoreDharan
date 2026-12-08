@@ -47,21 +47,18 @@ class DeliveryZone extends Model
     }
 
     /**
-     * Area / Chowk / Ward for a new address. When the city has admin-preset areas the customer
-     * must pick one (typed text is ignored); cities with none yet still accept typed text.
+     * Area / Chowk / Ward for a new address. It must be one of the city's active admin-managed areas,
+     * on every channel (web, account, API/mobile). Typed text is never accepted; a city with no
+     * areas set up cannot take new addresses until an admin adds some.
      *
-     * @return array{delivery_zone_id: ?int, area: string}
+     * @return array{delivery_zone_id: int, area: string}
      *
      * @throws ValidationException
      */
-    public static function resolveAddressArea(int $cityId, mixed $zoneId, ?string $typedArea): array
+    public static function resolveAddressArea(int $cityId, mixed $zoneId): array
     {
         if (! static::active()->where('city_id', $cityId)->exists()) {
-            if (blank($typedArea)) {
-                throw ValidationException::withMessages(['area' => 'Please enter your area, chowk or ward.']);
-            }
-
-            return ['delivery_zone_id' => null, 'area' => trim($typedArea)];
+            throw ValidationException::withMessages(['delivery_zone_id' => "We don't deliver to any areas in this city yet."]);
         }
 
         $zone = $zoneId ? static::active()->where('city_id', $cityId)->find($zoneId) : null;

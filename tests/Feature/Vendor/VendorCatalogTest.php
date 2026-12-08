@@ -11,6 +11,7 @@ use App\Filament\Vendor\Resources\VendorProducts\Pages\ListVendorProducts;
 use App\Filament\Vendor\Resources\VendorProducts\VendorProductResource;
 use App\Models\Category;
 use App\Models\City;
+use App\Models\DeliveryZone;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductPrice;
@@ -40,6 +41,7 @@ class VendorCatalogTest extends TestCase
         parent::setUp();
         $this->mock(SmsService::class)->shouldReceive('send')->andReturnTrue();
         $this->city = $this->makeCity('Dharan');
+        DeliveryZone::create(['city_id' => $this->city->id, 'name' => 'Bhanuchowk']);
         $this->warehouse = $this->makeWarehouse($this->city);
         $this->vendor = $this->makeVendor([
             'city_id' => $this->city->id,
@@ -159,7 +161,7 @@ class VendorCatalogTest extends TestCase
             'city_id' => $this->city->id,
             'items' => [['variant_id' => $variant->id, 'quantity' => 2]],
             'payment_method' => 'cod',
-            'address' => ['full_name' => 'Buyer', 'phone' => '9800000009', 'area' => 'Bhanuchowk', 'street' => 'Main'],
+            'address' => ['full_name' => 'Buyer', 'phone' => '9800000009', 'delivery_zone_id' => DeliveryZone::first()->id, 'street' => 'Main'],
         ]);
 
         $item = OrderItem::where('order_id', $order->id)->first();
@@ -176,7 +178,7 @@ class VendorCatalogTest extends TestCase
             'city_id' => $this->city->id,
             'items' => [['variant_id' => $variant->id, 'quantity' => 1]],
             'payment_method' => 'cod',
-            'address' => ['full_name' => 'Buyer', 'phone' => '9800000009', 'area' => 'Bhanuchowk', 'street' => 'Main'],
+            'address' => ['full_name' => 'Buyer', 'phone' => '9800000009', 'delivery_zone_id' => DeliveryZone::first()->id, 'street' => 'Main'],
         ]);
 
         $responses = [

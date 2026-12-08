@@ -107,6 +107,12 @@ class OrderResource extends Resource
                                 TextEntry::make('address.full_name')->label('Recipient Name'),
                                 TextEntry::make('address.phone')->label('Phone'),
                                 TextEntry::make('address.formatted_address')->label('Address')->columnSpanFull(),
+                                TextEntry::make('address.map_url')->label('Customer location')
+                                    ->formatStateUsing(fn (): string => 'Open in Maps')
+                                    ->url(fn (?string $state): ?string => $state)
+                                    ->openUrlInNewTab()
+                                    ->placeholder('Not shared')
+                                    ->columnSpanFull(),
                                 TextEntry::make('notes')->label('Internal Notes')->placeholder('—')->columnSpanFull(),
                             ]),
                     ]),

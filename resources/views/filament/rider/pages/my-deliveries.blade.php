@@ -67,6 +67,9 @@
                     <div>{{ $order->address?->full_name ?? '—' }}</div>
                     <div>{{ $order->address?->formatted_address ?? '—' }}</div>
                     <div>{{ $order->address?->phone ?? '' }}</div>
+                    @if ($order->address?->map_url)
+                        <div><a href="{{ $order->address->map_url }}" target="_blank" rel="noopener" style="text-decoration: underline;">Open in Maps</a></div>
+                    @endif
                 </div>
                 <div>
                     <div class="label">Items ({{ $order->items->sum('quantity') }})</div>

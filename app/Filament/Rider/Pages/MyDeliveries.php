@@ -2,12 +2,9 @@
 
 namespace App\Filament\Rider\Pages;
 
-use App\Enums\DeliveryStatus;
-use App\Enums\OrderStatus;
-use App\Enums\PaymentMethod;
-use App\Enums\PaymentStatus;
 use App\Models\DeliveryAgent;
 use App\Models\Order;
+use App\Services\Delivery\RiderDeliveryService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -37,117 +34,60 @@ class MyDeliveries extends Page
      */
     public function getOrdersProperty(): Collection
     {
-        return Order::query()
-            ->with(['items', 'address', 'city'])
-            ->where('delivery_agent_id', auth('delivery')->id())
-            ->whereNotIn('delivery_status', [DeliveryStatus::Delivered, DeliveryStatus::Returned])
-            ->when(! auth('delivery')->user()->isApproved(), fn ($query) => $query->whereIn('delivery_status', DeliveryAgent::IN_FLIGHT_STATUSES))
-            ->where('order_status', '!=', OrderStatus::Cancelled->value)
-            ->orderByDesc('dispatched_at')
-            ->get();
+        return $this->deliveries()->openOrders($this->rider());
     }
 
     public function getStatsProperty(): array
     {
-        $agentId = auth('delivery')->id();
-
-        $deliveredToday = Order::query()
-            ->where('delivery_agent_id', $agentId)
-            ->where('delivery_status', DeliveryStatus::Delivered)
-            ->whereDate('delivered_at', today())
-            ->count();
-
-        $cashToCollect = Order::query()
-            ->where('delivery_agent_id', $agentId)
-            ->where('payment_method', PaymentMethod::Cod)
-            ->where('payment_status', '!=', PaymentStatus::Paid)
-            ->where('delivery_status', '!=', DeliveryStatus::Delivered)
-            ->where('order_status', '!=', OrderStatus::Cancelled->value)
-            ->sum('grand_total');
-
-        $earnedToday = Order::query()
-            ->where('delivery_agent_id', $agentId)
-            ->where('delivery_status', DeliveryStatus::Delivered)
-            ->whereDate('delivered_at', today())
-            ->sum('rider_pay');
-
-        return [
-            'earnedToday' => (float) $earnedToday,
-            'open' => $this->orders->count(),
-            'deliveredToday' => $deliveredToday,
-            'cashToCollect' => (float) $cashToCollect,
-        ];
+        return $this->deliveries()->stats($this->rider());
     }
 
     public function markPickedUp(int $orderId): void
     {
-        $this->transitionDelivery($orderId, DeliveryStatus::PickedUp, 'Rider picked up the bag from the dark store');
+        $this->step($orderId, 'picked_up');
     }
 
     public function markOutForDelivery(int $orderId): void
     {
-        $this->transitionDelivery($orderId, DeliveryStatus::OutForDelivery, 'Rider is on the way to the customer');
+        $this->step($orderId, 'out_for_delivery');
     }
 
     public function markDelivered(int $orderId): void
     {
-        $order = $this->findOwnOrder($orderId);
-
-        if (! $order) {
-            return;
+        if ($order = $this->step($orderId, 'delivered', notify: false)) {
+            Notification::make()->title("Order {$order->order_number} marked delivered.")->success()->send();
         }
-
-        $this->transitionDelivery($orderId, DeliveryStatus::Delivered, 'Delivered to customer by rider');
-        $order->transitionOrderStatus(OrderStatus::Delivered, 'Delivered to customer by rider');
-
-        Notification::make()
-            ->title("Order {$order->order_number} marked delivered.")
-            ->success()
-            ->send();
     }
 
     public function markFailed(int $orderId): void
     {
-        $this->transitionDelivery($orderId, DeliveryStatus::Failed, 'Delivery attempt failed');
+        $this->step($orderId, 'failed');
     }
 
-    private function transitionDelivery(int $orderId, DeliveryStatus $status, string $reason): void
+    private function step(int $orderId, string $step, bool $notify = true): ?Order
     {
-        $order = $this->findOwnOrder($orderId);
+        $order = $this->deliveries()->advance($this->rider(), $orderId, $step);
 
         if (! $order) {
-            Notification::make()->title('Order not found in your deliveries.')->danger()->send();
+            Notification::make()->title('Order not found in your deliveries, or it has already moved on.')->danger()->send();
 
-            return;
+            return null;
         }
 
-        $from = $order->delivery_status;
-        $order->delivery_status = $status;
-        $order->save();
+        if ($notify) {
+            Notification::make()->title("Order {$order->order_number}: {$order->delivery_status->label()}")->success()->send();
+        }
 
-        $order->statusLogs()->create([
-            'user_id' => null,
-            'status_type' => 'delivery',
-            'from_status' => $from?->value,
-            'to_status' => $status->value,
-            'reason' => $reason,
-        ]);
-
-        Notification::make()
-            ->title("Order {$order->order_number}: {$status->label()}")
-            ->success()
-            ->send();
+        return $order;
     }
 
-    /**
-     * Riders can only act on orders assigned to themselves.
-     */
-    private function findOwnOrder(int $orderId): ?Order
+    private function rider(): DeliveryAgent
     {
-        return Order::query()
-            ->whereKey($orderId)
-            ->where('delivery_agent_id', auth('delivery')->id())
-            ->when(! auth('delivery')->user()->isApproved(), fn ($query) => $query->whereIn('delivery_status', DeliveryAgent::IN_FLIGHT_STATUSES))
-            ->first();
+        return auth('delivery')->user();
+    }
+
+    private function deliveries(): RiderDeliveryService
+    {
+        return app(RiderDeliveryService::class);
     }
 }

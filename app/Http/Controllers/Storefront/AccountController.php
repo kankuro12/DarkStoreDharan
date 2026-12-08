@@ -89,13 +89,12 @@ class AccountController extends Controller
             'delivery_zone_id' => 'nullable|integer|exists:delivery_zones,id',
             'full_name' => 'required|string|max:100',
             'phone' => 'required|string|min:10|max:15',
-            'area' => 'nullable|string|max:100',
             'street' => 'required|string|max:150',
             'landmark' => 'nullable|string|max:150',
             'delivery_notes' => 'nullable|string|max:500',
         ]);
 
-        $validated = array_merge($validated, DeliveryZone::resolveAddressArea((int) $validated['city_id'], $validated['delivery_zone_id'] ?? null, $validated['area'] ?? null));
+        $validated = array_merge($validated, DeliveryZone::resolveAddressArea((int) $validated['city_id'], $validated['delivery_zone_id'] ?? null));
 
         $request->user()->addresses()->create($validated);
 
@@ -113,13 +112,12 @@ class AccountController extends Controller
             'delivery_zone_id' => 'nullable|integer|exists:delivery_zones,id',
             'full_name' => 'required|string|max:100',
             'phone' => 'required|string|min:10|max:15',
-            'area' => 'nullable|string|max:100',
             'street' => 'required|string|max:150',
             'landmark' => 'nullable|string|max:150',
             'delivery_notes' => 'nullable|string|max:500',
         ]);
 
-        $validated = array_merge($validated, DeliveryZone::resolveAddressArea((int) $validated['city_id'], $validated['delivery_zone_id'] ?? null, $validated['area'] ?? null));
+        $validated = array_merge($validated, DeliveryZone::resolveAddressArea((int) $validated['city_id'], $validated['delivery_zone_id'] ?? null));
 
         $address->update($validated);
 

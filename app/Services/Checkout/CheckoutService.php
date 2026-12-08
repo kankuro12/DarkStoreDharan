@@ -76,7 +76,7 @@ class CheckoutService
             }
         } elseif (! empty($data['address'])) {
             $addrData = $data['address'];
-            $area = DeliveryZone::resolveAddressArea($cityId, $addrData['delivery_zone_id'] ?? null, $addrData['area'] ?? null);
+            $area = DeliveryZone::resolveAddressArea($cityId, $addrData['delivery_zone_id'] ?? null);
             $address = Address::create([
                 'customer_id' => $customer?->id,
                 'city_id' => $cityId,
@@ -86,6 +86,8 @@ class CheckoutService
                 'area' => $area['area'],
                 'street' => $addrData['street'],
                 'landmark' => $addrData['landmark'] ?? null,
+                'latitude' => isset($addrData['latitude']) ? (string) $addrData['latitude'] : null,
+                'longitude' => isset($addrData['longitude']) ? (string) $addrData['longitude'] : null,
                 'delivery_notes' => $addrData['delivery_notes'] ?? null,
             ]);
         }
