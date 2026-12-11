@@ -187,7 +187,7 @@ class _CartScreenState extends State<CartScreen> {
           if (cart.couponCode != null && quote != null && !_quoting) _CouponStatus(code: cart.couponCode!, quote: quote),
           const SizedBox(height: 24),
           if (quote != null)
-            BillSummary(subtotal: quote.subtotal, discount: quote.discount, deliveryFee: quote.deliveryFee, total: quote.total)
+            BillSummary(subtotal: quote.subtotal, discount: quote.discount, deliveryFee: quote.deliveryFee, total: quote.total, weightKg: quote.isWeightBased ? quote.cartWeightKg : null)
           else if (_quoteError == null)
             const Padding(
               padding: EdgeInsets.all(16),
@@ -333,12 +333,15 @@ class _QtyControl extends StatelessWidget {
 }
 
 class BillSummary extends StatelessWidget {
-  const BillSummary({super.key, required this.subtotal, required this.discount, required this.deliveryFee, required this.total});
+  const BillSummary({super.key, required this.subtotal, required this.discount, required this.deliveryFee, required this.total, this.weightKg});
 
   final double subtotal;
   final double discount;
   final double deliveryFee;
   final double total;
+
+  /// Cart weight, shown next to the fee when delivery is charged by weight.
+  final double? weightKg;
 
   @override
   Widget build(BuildContext context) {
@@ -346,10 +349,16 @@ class BillSummary extends StatelessWidget {
       children: [
         KeyValueRow('Items', rs(subtotal)),
         if (discount > 0) KeyValueRow('Coupon', '−${rs(discount)}', valueColor: AppColors.success),
-        KeyValueRow('Delivery', deliveryFee <= 0 ? 'Free' : rs(deliveryFee)),
+        KeyValueRow(weightKg != null && weightKg! > 0 ? 'Delivery (${formatKg(weightKg!)})' : 'Delivery', deliveryFee <= 0 ? 'Free' : rs(deliveryFee)),
         const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider()),
         KeyValueRow('Total', rs(total), emphasis: true),
       ],
     );
   }
+}
+
+/// 3 → '3 kg', 2.5 → '2.5 kg', 0.75 → '0.75 kg'.
+String formatKg(double kg) {
+  final s = kg.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  return '$s kg';
 }

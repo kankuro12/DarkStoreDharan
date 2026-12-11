@@ -1,4 +1,5 @@
 import 'package:darkstore/models.dart';
+import 'package:darkstore/screens/cart_screen.dart';
 import 'package:darkstore/state.dart';
 import 'package:darkstore/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,20 @@ void main() {
     expect(old.serverReportsCoupon, isFalse);
     expect(rejected.serverReportsCoupon, isTrue);
     expect(rejected.couponCode, '');
+  });
+
+  test('checkout quote reads the delivery charge mode and cart weight', () {
+    final weight = CheckoutQuote.fromJson({'valid': true, 'items': [], 'delivery_charge_mode': 'weight', 'cart_weight_kg': 3.5});
+    final area = CheckoutQuote.fromJson({'valid': true, 'items': [], 'delivery_charge_mode': 'area', 'cart_weight_kg': 3.5});
+    final old = CheckoutQuote.fromJson({'valid': true, 'items': []});
+    expect(weight.isWeightBased, isTrue);
+    expect(weight.cartWeightKg, 3.5);
+    expect(area.isWeightBased, isFalse);
+    expect(old.isWeightBased, isFalse);
+    expect(old.cartWeightKg, isNull);
+    expect(formatKg(3), '3 kg');
+    expect(formatKg(2.5), '2.5 kg');
+    expect(formatKg(0.75), '0.75 kg');
   });
 
   test('cart caps quantity at stock, persists, and empties on city switch', () async {

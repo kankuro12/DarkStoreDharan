@@ -189,6 +189,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               zones: zones,
               value: _zoneId,
               onChanged: (v) => setState(() => _zoneId = v),
+              showFees: !quote.isWeightBased,
             ),
             _field(
               _street,
@@ -234,8 +235,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               ),
             const SizedBox(height: 12),
-            BillSummary(subtotal: quote.subtotal, discount: quote.discount, deliveryFee: quote.deliveryFee, total: quote.total),
-            if (zones.any((z) => z.deliveryFee > 0))
+            BillSummary(subtotal: quote.subtotal, discount: quote.discount, deliveryFee: quote.deliveryFee, total: quote.total, weightKg: quote.isWeightBased ? quote.cartWeightKg : null),
+            if (!quote.isWeightBased && zones.any((z) => z.deliveryFee > 0))
               const Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text('The delivery fee for your area is confirmed when you place the order.', style: AppText.small),
@@ -353,11 +354,14 @@ class _LocationButton extends StatelessWidget {
 
 /// Area, chowk or ward: chosen only from the list the admin manages (Admin, Delivery zones). No free text.
 class _AreaPicker extends StatelessWidget {
-  const _AreaPicker({required this.loading, required this.cityName, required this.zones, required this.value, required this.onChanged});
+  const _AreaPicker({required this.loading, required this.cityName, required this.zones, required this.value, required this.onChanged, this.showFees = true});
 
   final bool loading;
   final String cityName;
   final List<DeliveryZone> zones;
+
+  /// False when delivery is charged by weight: area fees don't apply then.
+  final bool showFees;
   final int? value;
   final ValueChanged<int?> onChanged;
 
@@ -393,7 +397,7 @@ class _AreaPicker extends StatelessWidget {
           for (final z in zones)
             DropdownMenuItem(
               value: z.id,
-              child: Text(z.deliveryFee > 0 ? '${z.name} (delivery ${rs(z.deliveryFee)})' : z.name, overflow: TextOverflow.ellipsis),
+              child: Text(showFees && z.deliveryFee > 0 ? '${z.name} (delivery ${rs(z.deliveryFee)})' : z.name, overflow: TextOverflow.ellipsis),
             ),
         ],
         onChanged: onChanged,

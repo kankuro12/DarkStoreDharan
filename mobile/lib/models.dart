@@ -243,6 +243,10 @@ class CheckoutQuote {
   final bool codAvailable;
   final List<String> codDisabledReasons;
 
+  /// 'area' (fee from the delivery area) or 'weight' (fee from cart weight slabs), set system-wide by admin.
+  final String deliveryChargeMode;
+  final double? cartWeightKg;
+
   /// null when the server is too old to report it; '' when the coupon was rejected.
   final String? couponCode;
   final bool serverReportsCoupon;
@@ -257,6 +261,8 @@ class CheckoutQuote {
     required this.estimatedDelivery,
     required this.codAvailable,
     required this.codDisabledReasons,
+    this.deliveryChargeMode = 'area',
+    this.cartWeightKg,
     required this.couponCode,
     required this.serverReportsCoupon,
   });
@@ -273,10 +279,14 @@ class CheckoutQuote {
       estimatedDelivery: j['estimated_delivery']?.toString() ?? '',
       codAvailable: pm['cod'] == true,
       codDisabledReasons: ((pm['cod_disabled_reasons'] as List?) ?? []).map((e) => e.toString()).toList(),
+      deliveryChargeMode: j['delivery_charge_mode']?.toString() == 'weight' ? 'weight' : 'area',
+      cartWeightKg: j['cart_weight_kg'] == null ? null : _d(j['cart_weight_kg']),
       couponCode: j.containsKey('coupon_code') ? (j['coupon_code']?.toString() ?? '') : null,
       serverReportsCoupon: j.containsKey('coupon_code'),
     );
   }
+
+  bool get isWeightBased => deliveryChargeMode == 'weight';
 }
 
 class QuoteItem {
