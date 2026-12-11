@@ -145,6 +145,8 @@ class CheckoutService
                 'subtotal' => $pricing['subtotal'],
                 'discount' => $pricing['discount'],
                 'delivery_fee' => $pricing['delivery_fee'],
+                'delivery_charge_mode' => $pricing['delivery_charge_mode'],
+                'delivery_weight_kg' => $pricing['cart_weight_kg'],
                 'tax' => $pricing['tax'],
                 'grand_total' => $pricing['grand_total'],
                 'payment_method' => $paymentMethod,

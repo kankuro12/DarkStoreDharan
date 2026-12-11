@@ -20,6 +20,7 @@ class City extends Model
         'prepaid_enabled',
         'default_delivery_fee',
         'free_delivery_minimum',
+        'weight_overflow_per_kg',
         'estimated_delivery_minutes',
         'banners',
         'featured_products',
@@ -36,6 +37,7 @@ class City extends Model
             'prepaid_enabled' => 'boolean',
             'default_delivery_fee' => 'decimal:2',
             'free_delivery_minimum' => 'decimal:2',
+            'weight_overflow_per_kg' => 'decimal:2',
             'estimated_delivery_minutes' => 'integer',
             'banners' => 'array',
             'featured_products' => 'array',
@@ -64,6 +66,11 @@ class City extends Model
     public function deliveryZones(): HasMany
     {
         return $this->hasMany(DeliveryZone::class);
+    }
+
+    public function weightSlabs(): HasMany
+    {
+        return $this->hasMany(DeliveryWeightSlab::class)->orderBy('max_kg');
     }
 
     public function orders(): HasMany

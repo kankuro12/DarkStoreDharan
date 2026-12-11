@@ -82,7 +82,7 @@
                                 <option value="" disabled {{ old("delivery_zone_id") ? "" : "selected" }}>Choose your area</option>
                                 @foreach($zones as $zone)
                                     <option value="{{ $zone->id }}" {{ old("delivery_zone_id") == $zone->id ? "selected" : "" }}>
-                                        {{ $zone->name }} (Rs {{ number_format($zone->delivery_fee) }} delivery • ~{{ $zone->estimated_minutes }} mins)
+                                        {{ $zone->name }} (@unless($weightMode ?? false)Rs {{ number_format($zone->delivery_fee) }} delivery • @endunless~{{ $zone->estimated_minutes }} mins)
                                     </option>
                                 @endforeach
                             </select>
@@ -271,7 +271,7 @@
                     @endif
 
                     <div class="flex justify-between">
-                        <span>Delivery Fee</span>
+                        <span>Delivery Fee @if(($weightMode ?? false) && ! empty($cart['cart_weight_kg']))<span class="text-slate-400">({{ rtrim(rtrim(number_format($cart['cart_weight_kg'], 2), '0'), '.') }} kg)</span>@endif</span>
                         <span class="font-semibold {{ $cart['delivery_fee'] == 0 ? 'text-emerald-700' : 'text-slate-900' }} font-mono">
                             {{ $cart['delivery_fee'] == 0 ? 'FREE' : 'Rs ' . number_format($cart['delivery_fee']) }}
                         </span>

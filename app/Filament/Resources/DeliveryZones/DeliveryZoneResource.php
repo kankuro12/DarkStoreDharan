@@ -39,7 +39,8 @@ class DeliveryZoneResource extends Resource
                 ->label('Area / Chowk / Ward')
                 ->helperText('Shown to customers exactly like this, e.g. "Bhanuchowk, Ward 3".')
                 ->required()->maxLength(100),
-            TextInput::make('delivery_fee')->label('Delivery fee (Rs)')->numeric()->minValue(0)->prefix('Rs')->default(40)->required(),
+            TextInput::make('delivery_fee')->label('Delivery fee (Rs)')->numeric()->minValue(0)->prefix('Rs')->default(40)->required()
+                ->helperText('Charged only when Delivery Charges is set to "Per area". In weight-based mode the weight slabs set the fee.'),
             TextInput::make('estimated_minutes')->label('Delivery time (minutes)')->numeric()->integer()->minValue(1)->default(30)->required(),
             TextInput::make('minimum_order')->label('Minimum order (Rs)')->numeric()->minValue(0)->prefix('Rs')->default(0),
             Toggle::make('cod_enabled')->label('Cash on delivery allowed')->default(true),

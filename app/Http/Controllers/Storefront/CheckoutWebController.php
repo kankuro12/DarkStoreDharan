@@ -11,6 +11,7 @@ use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Services\Cart\CartService;
 use App\Services\Checkout\CheckoutService;
+use App\Services\Delivery\DeliveryFeeCalculator;
 use App\Services\Payment\PaymentMethodService;
 use App\Services\Pricing\PricingService;
 use Illuminate\Http\RedirectResponse;
@@ -44,7 +45,9 @@ class CheckoutWebController extends Controller
         }
 
         $city = City::with(['deliveryZones' => fn ($q) => $q->active()])->findOrFail($cityId);
-        $cart = $this->cartService->getDetailedCart($cityId);
+        $savedAddresses = $request->user()?->addresses()->where('city_id', $cityId)->with('deliveryZone')->latest()->get() ?? collect();
+        // Price against the preselected saved address, so the summary matches what will be charged.
+        $cart = $this->cartService->getDetailedCart($cityId, $savedAddresses->first()?->delivery_zone_id);
 
         if (empty($cart['items']) && ! $request->has('preview')) {
             return redirect()->route('storefront.home')->with('info', 'Your cart is empty. Please add items before checking out.');
@@ -83,14 +86,13 @@ class CheckoutWebController extends Controller
             auth()->user()
         );
 
-        $savedAddresses = $request->user()?->addresses()->where('city_id', $cityId)->with('deliveryZone')->latest()->get() ?? collect();
-
         return view('storefront.checkout', [
             'city' => $city,
             'cart' => $cart,
             'zones' => $city->deliveryZones,
             'paymentMethods' => $paymentMethods,
             'savedAddresses' => $savedAddresses,
+            'weightMode' => ($cart['delivery_charge_mode'] ?? null) === DeliveryFeeCalculator::MODE_WEIGHT,
         ]);
     }
 

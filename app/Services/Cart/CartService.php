@@ -4,8 +4,10 @@ namespace App\Services\Cart;
 
 use App\Models\Address;
 use App\Models\City;
+use App\Models\Customer;
 use App\Models\Inventory;
 use App\Models\ProductVariant;
+use App\Services\Delivery\DeliveryFeeCalculator;
 use App\Services\Payment\PaymentMethodService;
 use App\Services\Pricing\PricingService;
 use Illuminate\Support\Facades\Session;
@@ -263,7 +265,7 @@ class CartService
     /**
      * Get detailed cart with prices and totals for rendering.
      */
-    public function getDetailedCart(?int $cityId = null): array
+    public function getDetailedCart(?int $cityId = null, ?int $zoneId = null): array
     {
         $cityId = $cityId ?? $this->getSelectedCityId();
 
@@ -289,13 +291,15 @@ class CartService
                 'item_count' => 0,
                 'subtotal' => 0.0,
                 'discount' => 0.0,
-                'delivery_fee' => (float) ($city?->default_delivery_fee ?? 0),
+                'delivery_fee' => $city ? app(DeliveryFeeCalculator::class)->calculate($city, null, [])['fee'] : 0.0,
                 'grand_total' => 0.0,
             ];
         }
 
         $couponCode = $this->getAppliedCoupon();
-        $pricing = $this->pricingService->calculate($cityId, $rawItems, $couponCode);
+        // Quote against the customer's area so the cart shows the same fee checkout will charge.
+        $zoneId = $zoneId ?? $this->defaultZoneIdFor($cityId);
+        $pricing = $this->pricingService->calculate($cityId, $rawItems, $couponCode, $zoneId);
 
         // Attach product model images to item details for UI rendering
         foreach ($pricing['items'] as &$item) {
@@ -318,8 +322,28 @@ class CartService
             'coupon' => $couponCode,
             'free_delivery_applied' => $pricing['free_delivery_applied'],
             'free_delivery_reason' => $pricing['free_delivery_reason'] ?? null,
+            'delivery_charge_mode' => $pricing['delivery_charge_mode'],
+            'cart_weight_kg' => $pricing['cart_weight_kg'],
             'estimated_minutes' => $city?->estimated_delivery_minutes ?? 45,
         ];
+    }
+
+    /**
+     * The area of the signed-in customer's most recent address in this city (the one checkout
+     * preselects), so per-area fees in the cart match checkout. Guests have none.
+     */
+    protected function defaultZoneIdFor(int $cityId): ?int
+    {
+        $customer = auth()->user();
+        if (! $customer instanceof Customer) {
+            return null;
+        }
+
+        return $customer->addresses()
+            ->where('city_id', $cityId)
+            ->whereNotNull('delivery_zone_id')
+            ->latest()
+            ->value('delivery_zone_id');
     }
 
     /**
@@ -386,6 +410,8 @@ class CartService
             'subtotal' => $pricing['subtotal'],
             'discount' => $pricing['discount'],
             'delivery_fee' => $pricing['delivery_fee'],
+            'delivery_charge_mode' => $pricing['delivery_charge_mode'],
+            'cart_weight_kg' => $pricing['cart_weight_kg'],
             'total' => $pricing['grand_total'],
             'coupon_code' => $pricing['coupon']?->code,
             'estimated_delivery' => "{$estMin} minutes",

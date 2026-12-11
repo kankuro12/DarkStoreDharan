@@ -6,12 +6,14 @@ use App\Models\City;
 use App\Models\Coupon;
 use App\Models\DeliveryZone;
 use App\Models\ProductVariant;
+use App\Services\Delivery\DeliveryFeeCalculator;
 use App\Services\Delivery\FreeDeliveryMatrixService;
 
 class PricingService
 {
     public function __construct(
-        protected FreeDeliveryMatrixService $freeDeliveryMatrixService
+        protected FreeDeliveryMatrixService $freeDeliveryMatrixService,
+        protected DeliveryFeeCalculator $deliveryFeeCalculator
     ) {}
 
     /**
@@ -26,7 +28,10 @@ class PricingService
      *     tax: float,
      *     grand_total: float,
      *     coupon: ?Coupon,
-     *     free_delivery_applied: bool
+     *     free_delivery_applied: bool,
+     *     free_delivery_reason: ?string,
+     *     delivery_charge_mode: string,
+     *     cart_weight_kg: float
      * }
      */
     public function calculate(
@@ -64,6 +69,7 @@ class PricingService
                 'is_sale' => $priceInfo['is_sale'],
                 'total' => $lineTotal,
                 'cod_allowed' => $variant->cod_allowed,
+                'weight_kg' => $variant->weight_kg !== null ? (float) $variant->weight_kg : null,
             ];
         }
 
@@ -81,9 +87,11 @@ class PricingService
             }
         }
 
-        // Determine Delivery Fee: city/zone base fee, waived by the free delivery matrix
-        // (a flat per-city subtotal threshold, or any active product/category rule).
-        $baseDeliveryFee = $zone ? (float) $zone->delivery_fee : (float) $city->default_delivery_fee;
+        // Determine Delivery Fee: the base fee follows the system-wide charge mode (per-area fee or
+        // weight slabs), then the free delivery matrix may waive it (a flat per-city subtotal
+        // threshold, or any active product/category rule).
+        $base = $this->deliveryFeeCalculator->calculate($city, $zone, $calculatedItems);
+        $baseDeliveryFee = $base['fee'];
 
         $freeDelivery = $this->freeDeliveryMatrixService->evaluate($cityId, $calculatedItems, $subtotal);
         $freeDeliveryApplied = $freeDelivery['applied'];
@@ -102,6 +110,8 @@ class PricingService
             'coupon' => $appliedCoupon,
             'free_delivery_applied' => $freeDeliveryApplied,
             'free_delivery_reason' => $freeDelivery['reason'],
+            'delivery_charge_mode' => $base['mode'],
+            'cart_weight_kg' => $base['weight_kg'] ?? $this->deliveryFeeCalculator->cartWeight($calculatedItems),
         ];
     }
 }

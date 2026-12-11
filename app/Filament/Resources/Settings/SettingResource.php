@@ -21,6 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class SettingResource extends Resource
 {
@@ -102,6 +103,12 @@ class SettingResource extends Resource
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /** Delivery charge keys are managed on the Delivery Charges page, not as raw settings. */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where('key', 'not like', 'delivery\_%');
     }
 
     public static function getPages(): array
