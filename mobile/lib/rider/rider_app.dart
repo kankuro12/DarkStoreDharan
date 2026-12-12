@@ -326,7 +326,7 @@ class _OfferCard extends StatelessWidget {
           _line(Icons.storefront_outlined, 'Pick up', offer['pickup']?.toString() ?? 'Dark store'),
           _line(Icons.place_outlined, 'Drop', offer['area']?.toString() ?? 'Customer area'),
           _line(Icons.shopping_bag_outlined, 'Bag', '$items item${items == 1 ? '' : 's'}'),
-          _line(Icons.payments_outlined, 'Payment', cash > 0 ? 'Collect ${rs(cash)} cash' : 'Already paid online'),
+          _line(Icons.payments_outlined, 'Payment', cash > 0 ? 'Collect ${rs(cash)} cash' : 'Already paid'),
           const SizedBox(height: 16),
           Row(
             children: [

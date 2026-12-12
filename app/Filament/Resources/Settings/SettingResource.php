@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Settings;
 use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\Settings\Pages\ManageSettings;
 use App\Models\Setting;
+use App\Services\Payment\PaymentModeService;
 use Awcodes\Curator\Components\Forms\CuratorPicker;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -105,10 +106,12 @@ class SettingResource extends Resource
             ]);
     }
 
-    /** Delivery charge keys are managed on the Delivery Charges page, not as raw settings. */
+    /** Delivery charge and payment mode keys are managed on their own super-admin pages, not as raw settings. */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('key', 'not like', 'delivery\_%');
+        return parent::getEloquentQuery()
+            ->where('key', 'not like', 'delivery\_%')
+            ->whereNotIn('key', [PaymentModeService::SETTING, PaymentModeService::HOLD_SETTING]);
     }
 
     public static function getPages(): array

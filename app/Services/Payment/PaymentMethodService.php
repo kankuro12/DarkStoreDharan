@@ -2,6 +2,7 @@
 
 namespace App\Services\Payment;
 
+use App\Enums\PaymentMethod;
 use App\Models\Address;
 use App\Models\City;
 use App\Models\Customer;
@@ -17,6 +18,8 @@ class PaymentMethodService
      *
      * @param  array<array{variant_id: int, quantity: int}>  $items
      * @return array{
+     *     payment_mode: string,
+     *     postpayment: bool,
      *     prepaid: bool,
      *     cod: bool,
      *     cod_disabled_reasons: array<string>,
@@ -32,6 +35,18 @@ class PaymentMethodService
     ): array {
         $city = City::find($cityId);
         $zone = $address?->deliveryZone;
+
+        // Post-payment mode: every order is placed first and paid afterwards by QR / bank transfer.
+        if (app(PaymentModeService::class)->isPostpayment()) {
+            return [
+                'payment_mode' => PaymentModeService::POSTPAYMENT,
+                'postpayment' => true,
+                'prepaid' => false,
+                'cod' => false,
+                'cod_disabled_reasons' => [],
+                'gateways' => [PaymentMethod::ManualTransfer->value],
+            ];
+        }
 
         $prepaidAllowed = true;
         $codAllowed = true;
@@ -88,6 +103,8 @@ class PaymentMethodService
         }
 
         return [
+            'payment_mode' => PaymentModeService::PREPAYMENT,
+            'postpayment' => false,
             'prepaid' => $prepaidAllowed,
             'cod' => $codAllowed,
             'cod_disabled_reasons' => $codDisabledReasons,

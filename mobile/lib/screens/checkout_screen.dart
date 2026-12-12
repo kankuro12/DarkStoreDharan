@@ -91,11 +91,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           content: Text(e.message),
           action: e.fix == LocationFix.none
               ? null
-              : SnackBarAction(
-                  label: e.fix == LocationFix.turnOnGps ? 'Turn on' : 'Settings',
-                  textColor: AppColors.amber,
-                  onPressed: () => openFix(e.fix),
-                ),
+              : SnackBarAction(label: e.fix == LocationFix.turnOnGps ? 'Turn on' : 'Settings', textColor: AppColors.amber, onPressed: () => openFix(e.fix)),
         ),
       );
     } finally {
@@ -106,7 +102,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _placeOrder() async {
     setState(() => _error = null);
     if (!_form.currentState!.validate()) return;
-    if (!widget.quote.codAvailable || _zoneId == null) return;
+    if (!widget.quote.canPlace || _zoneId == null) return;
 
     final city = context.read<StoreState>().city!;
     final cart = context.read<CartState>();
@@ -131,7 +127,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         cityId: city.id,
         lines: cart.lines,
         address: address,
-        paymentMethod: 'cod',
+        paymentMethod: widget.quote.paymentMethod,
         couponCode: cart.couponCode,
       );
       orders.add(placed.orderNumber);
@@ -191,35 +187,41 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               onChanged: (v) => setState(() => _zoneId = v),
               showFees: !quote.isWeightBased,
             ),
-            _field(
-              _street,
-              'House, street or tole',
-              textCapitalization: TextCapitalization.sentences,
-              validator: _required('Enter your house or street'),
-            ),
+            _field(_street, 'House, street or tole', textCapitalization: TextCapitalization.sentences, validator: _required('Enter your house or street')),
             _field(_landmark, 'Landmark (optional)', textCapitalization: TextCapitalization.sentences),
             _field(_deliveryNotes, 'Note for the rider (optional)', maxLines: 2, textCapitalization: TextCapitalization.sentences),
             const SectionTitle('Payment', padding: EdgeInsets.fromLTRB(0, 20, 0, 8)),
-            RadioGroup<String>(
-              groupValue: quote.codAvailable ? 'cod' : null,
-              onChanged: (_) {},
-              child: RadioListTile<String>(
-                value: 'cod',
-                enabled: quote.codAvailable,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Cash on delivery'),
-                subtitle: Text(
-                  quote.codAvailable
-                      ? 'Pay cash or scan the rider\'s QR at the door.'
-                      : 'Unavailable: ${quote.codDisabledReasons.join(' ')}',
-                  style: AppText.small,
+            if (quote.postpayment)
+              RadioGroup<String>(
+                groupValue: 'manual_transfer',
+                onChanged: (_) {},
+                child: const RadioListTile<String>(
+                  value: 'manual_transfer',
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Pay after ordering'),
+                  subtitle: Text('Place your order, then pay by QR or bank transfer. Write your order number in the payment remarks.', style: AppText.small),
+                ),
+              )
+            else ...[
+              RadioGroup<String>(
+                groupValue: quote.codAvailable ? 'cod' : null,
+                onChanged: (_) {},
+                child: RadioListTile<String>(
+                  value: 'cod',
+                  enabled: quote.codAvailable,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Cash on delivery'),
+                  subtitle: Text(
+                    quote.codAvailable ? 'Pay cash or scan the rider\'s QR at the door.' : 'Unavailable: ${quote.codDisabledReasons.join(' ')}',
+                    style: AppText.small,
+                  ),
                 ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(left: 4),
-              child: Text('eSewa, Khalti and Fonepay are on the website for now.', style: AppText.small),
-            ),
+              const Padding(
+                padding: EdgeInsets.only(left: 4),
+                child: Text('eSewa, Khalti and Fonepay are on the website for now.', style: AppText.small),
+              ),
+            ],
             const SectionTitle('Summary', padding: EdgeInsets.fromLTRB(0, 28, 0, 8)),
             for (final i in quote.items)
               Padding(
@@ -235,7 +237,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               ),
             const SizedBox(height: 12),
-            BillSummary(subtotal: quote.subtotal, discount: quote.discount, deliveryFee: quote.deliveryFee, total: quote.total, weightKg: quote.isWeightBased ? quote.cartWeightKg : null),
+            BillSummary(
+              subtotal: quote.subtotal,
+              discount: quote.discount,
+              deliveryFee: quote.deliveryFee,
+              total: quote.total,
+              weightKg: quote.isWeightBased ? quote.cartWeightKg : null,
+            ),
             if (!quote.isWeightBased && zones.any((z) => z.deliveryFee > 0))
               const Padding(
                 padding: EdgeInsets.only(top: 6),
@@ -255,7 +263,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: FilledButton(
-            onPressed: _placing || !quote.codAvailable || _areasLoading || zones.isEmpty ? null : _placeOrder,
+            onPressed: _placing || !quote.canPlace || _areasLoading || zones.isEmpty ? null : _placeOrder,
             child: _placing
                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
                 : Text('Place order, ${rs(quote.total)}'),

@@ -6,16 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Product _product({int stock = 3}) => Product.fromJson({
-      'id': 11,
-      'name': 'Coca-Cola',
-      'slug': 'coca-cola',
-      'is_available': true,
-      'estimated_minutes': 30,
-      'category': {'id': 13, 'name': 'Drinks'},
-      'variants': [
-        {'id': 18, 'sku': 'COKE', 'name': '500ml', 'price': 85, 'regular_price': 100, 'is_sale': true, 'available_stock': stock, 'is_available': true},
-      ],
-    });
+  'id': 11,
+  'name': 'Coca-Cola',
+  'slug': 'coca-cola',
+  'is_available': true,
+  'estimated_minutes': 30,
+  'category': {'id': 13, 'name': 'Drinks'},
+  'variants': [
+    {'id': 18, 'sku': 'COKE', 'name': '500ml', 'price': 85, 'regular_price': 100, 'is_sale': true, 'available_stock': stock, 'is_available': true},
+  ],
+});
 
 void main() {
   test('rs() formats rupees with thousands separators', () {
@@ -51,6 +51,45 @@ void main() {
     expect(formatKg(3), '3 kg');
     expect(formatKg(2.5), '2.5 kg');
     expect(formatKg(0.75), '0.75 kg');
+  });
+
+  test('post-payment quote and order instructions parse', () {
+    final post = CheckoutQuote.fromJson({
+      'valid': true,
+      'items': [],
+      'payment_mode': 'postpayment',
+      'payment_methods': {'postpayment': true, 'cod': false},
+    });
+    final pre = CheckoutQuote.fromJson({
+      'valid': true,
+      'items': [],
+      'payment_methods': {'cod': true},
+    });
+    expect(post.canPlace, isTrue);
+    expect(post.paymentMethod, 'manual_transfer');
+    expect(pre.paymentMethod, 'cod');
+
+    final order = OrderDetail.fromJson({
+      'order_number': 'ORD-1',
+      'payment_method': 'manual_transfer',
+      'order_status': 'pending',
+      'items': [],
+      'payment_instructions': {
+        'reference': 'ORD-1',
+        'amount': 520,
+        'note': 'x',
+        'accounts': [
+          {'title': 'NIC Asia', 'account_number': '0123', 'qr_image_url': null, 'branch': ''},
+        ],
+      },
+    });
+    expect(order.paymentMethodLabel, 'QR / bank transfer');
+    expect(order.awaitingPayment, isTrue); // held until staff verify the transfer
+    expect(order.paymentInstructions!.reference, 'ORD-1');
+    expect(order.paymentInstructions!.accounts.single.accountNumber, '0123');
+    expect(order.paymentInstructions!.accounts.single.branch, isNull);
+    expect(OrderDetail.fromJson({'order_number': 'ORD-2', 'payment_method': 'cod', 'items': []}).paymentInstructions, isNull);
+    expect(OrderDetail.fromJson({'order_number': 'ORD-3', 'payment_method': 'cod', 'order_status': 'pending', 'items': []}).awaitingPayment, isFalse);
   });
 
   test('cart caps quantity at stock, persists, and empties on city switch', () async {

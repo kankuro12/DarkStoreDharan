@@ -415,7 +415,9 @@ class CartService
             'total' => $pricing['grand_total'],
             'coupon_code' => $pricing['coupon']?->code,
             'estimated_delivery' => "{$estMin} minutes",
+            'payment_mode' => $paymentMethods['payment_mode'],
             'payment_methods' => [
+                'postpayment' => $paymentMethods['postpayment'],
                 'prepaid' => $paymentMethods['prepaid'],
                 'cod' => $paymentMethods['cod'],
                 'cod_disabled_reasons' => $paymentMethods['cod_disabled_reasons'],

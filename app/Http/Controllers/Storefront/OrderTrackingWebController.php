@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\ReturnRequest;
 use App\Services\Inventory\StockReservationService;
+use App\Services\Payment\PaymentModeService;
 use App\Services\Returns\ReturnService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -58,6 +59,7 @@ class OrderTrackingWebController extends Controller
             'order' => $order,
             'steps' => $steps,
             'returnRequest' => $returnRequest,
+            'paymentInstructions' => app(PaymentModeService::class)->instructionsFor($order),
             'canCancel' => $order->isCancellable(),
         ]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Storefront;
 
+use App\Enums\PaymentMethod;
 use App\Exceptions\CartValidationException;
 use App\Exceptions\OutOfStockException;
 use App\Http\Controllers\Controller;
@@ -113,7 +114,7 @@ class CheckoutWebController extends Controller
             'street' => $usingSavedAddress ? 'nullable|string|max:150' : 'required|string|max:150',
             'landmark' => 'nullable|string|max:150',
             'delivery_notes' => 'nullable|string|max:500',
-            'payment_method' => 'required|string|in:cod,esewa,khalti,fonepay',
+            'payment_method' => 'required|string|in:cod,esewa,khalti,fonepay,manual_transfer',
             'coupon_code' => 'nullable|string|max:50',
             'notes' => 'nullable|string|max:500',
         ]);
@@ -150,8 +151,12 @@ class CheckoutWebController extends Controller
         try {
             $order = $this->checkoutService->placeOrder($orderPayload, auth()->user());
 
+            $message = $order->payment_method === PaymentMethod::ManualTransfer
+                ? "Order #{$order->order_number} placed! Please pay using the QR / bank details below and write {$order->order_number} in the remarks. We'll prepare it once the payment is verified."
+                : "Order #{$order->order_number} confirmed! Your dark store order is being prepared.";
+
             return redirect()->route('storefront.order.tracking', ['orderNumber' => $order->order_number])
-                ->with('success', "Order #{$order->order_number} confirmed! Your dark store order is being prepared.");
+                ->with('success', $message);
         } catch (OutOfStockException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         } catch (CartValidationException $e) {

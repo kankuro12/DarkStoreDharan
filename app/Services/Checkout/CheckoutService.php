@@ -20,6 +20,7 @@ use App\Services\Cart\CartService;
 use App\Services\Fulfillment\WarehouseSelector;
 use App\Services\Inventory\StockReservationService;
 use App\Services\Payment\PaymentMethodService;
+use App\Services\Payment\PaymentModeService;
 use App\Services\Pricing\PricingService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -54,6 +55,14 @@ class CheckoutService
         $cityId = (int) $data['city_id'];
         $items = $data['items'] ?? [];
         $paymentMethod = PaymentMethod::tryFrom($data['payment_method']) ?? PaymentMethod::Cod;
+
+        // The system-wide payment mode is authoritative: post-payment orders are always paid
+        // afterwards by QR / bank transfer, and that option does not exist in prepayment mode.
+        if (app(PaymentModeService::class)->isPostpayment()) {
+            $paymentMethod = PaymentMethod::ManualTransfer;
+        } elseif ($paymentMethod === PaymentMethod::ManualTransfer) {
+            throw new CartValidationException('Paying after ordering is not available right now. Please choose another payment method.');
+        }
         $couponCode = $data['coupon_code'] ?? null;
         $notes = $data['notes'] ?? null;
 
@@ -129,12 +138,17 @@ class CheckoutService
                 $pricing['items'],
                 null,
                 session()->getId(),
-                25 // 25 min timeout
+                // 25 min to finish an online payment; a post-payment order keeps its stock held while staff verify the transfer
+                $paymentMethod === PaymentMethod::ManualTransfer ? app(PaymentModeService::class)->holdHours() * 60 : 25
             );
 
             $orderNumber = 'ORD-'.date('ymd').'-'.strtoupper(Str::random(5));
 
             $isCod = $paymentMethod === PaymentMethod::Cod;
+            $isManual = $paymentMethod === PaymentMethod::ManualTransfer;
+            // COD orders go straight to the warehouse. Post-payment orders wait (Pending, unpaid, stock held)
+            // until staff verify the transfer and mark them paid.
+            $settledLater = $isCod;
 
             $order = Order::create([
                 'order_number' => $orderNumber,
@@ -150,11 +164,11 @@ class CheckoutService
                 'tax' => $pricing['tax'],
                 'grand_total' => $pricing['grand_total'],
                 'payment_method' => $paymentMethod,
-                'order_status' => $isCod ? OrderStatus::Confirmed : OrderStatus::Pending,
-                'payment_status' => $isCod ? PaymentStatus::Unpaid : PaymentStatus::Pending,
+                'order_status' => $settledLater ? OrderStatus::Confirmed : OrderStatus::Pending,
+                'payment_status' => ($settledLater || $isManual) ? PaymentStatus::Unpaid : PaymentStatus::Pending,
                 'delivery_status' => DeliveryStatus::Pending,
                 'placed_at' => now(),
-                'confirmed_at' => $isCod ? now() : null,
+                'confirmed_at' => $settledLater ? now() : null,
                 'notes' => $notes,
             ]);
 
@@ -189,7 +203,7 @@ class CheckoutService
             }
 
             // If COD, confirm stock immediately (§20)
-            if ($isCod) {
+            if ($settledLater) {
                 $this->stockReservationService->confirm($order);
             }
 
@@ -199,7 +213,11 @@ class CheckoutService
                 'status_type' => 'order',
                 'from_status' => null,
                 'to_status' => $order->order_status->value,
-                'reason' => $isCod ? 'Order placed and confirmed with Cash on Delivery' : 'Order placed, awaiting digital payment confirmation',
+                'reason' => match (true) {
+                    $isCod => 'Order placed and confirmed with Cash on Delivery',
+                    $isManual => 'Order placed and held; waiting for the customer\'s QR / bank transfer to be verified',
+                    default => 'Order placed, awaiting digital payment confirmation',
+                },
             ]);
 
             // Record Coupon Usage

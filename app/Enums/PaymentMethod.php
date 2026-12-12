@@ -10,6 +10,7 @@ enum PaymentMethod: string implements HasLabel
     case Esewa = 'esewa';
     case Khalti = 'khalti';
     case Fonepay = 'fonepay';
+    case ManualTransfer = 'manual_transfer';
 
     public function getLabel(): string
     {
@@ -23,6 +24,7 @@ enum PaymentMethod: string implements HasLabel
             self::Esewa => 'eSewa Mobile Wallet',
             self::Khalti => 'Khalti Digital Wallet',
             self::Fonepay => 'Fonepay QR',
+            self::ManualTransfer => 'Pay after ordering (QR / Bank transfer)',
         };
     }
 

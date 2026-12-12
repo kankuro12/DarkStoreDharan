@@ -3,12 +3,15 @@
 namespace App\Filament\Resources\Orders;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Exceptions\OutOfStockException;
 use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Models\DeliveryAgent;
 use App\Models\Order;
 use App\Services\Inventory\StockReservationService;
+use App\Services\Payment\PaymentModeService;
 use App\Support\WarehouseScope;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -18,6 +21,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -221,6 +225,7 @@ class OrderResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 self::updateStatusAction(),
+                self::markManualPaymentAction(),
                 self::cancelOrderAction(),
             ])
             ->toolbarActions([
@@ -269,6 +274,41 @@ class OrderResource extends Resource
                 }
 
                 Notification::make()->title("Order marked as {$newStatus->label()}.")->success()->send();
+            });
+    }
+
+    /**
+     * Post-payment orders: staff confirm the customer's QR / bank payment arrived
+     * (matched by the order number the customer wrote in the remarks).
+     */
+    public static function markManualPaymentAction(): Action
+    {
+        return Action::make('markManualPayment')
+            ->label('Mark paid')
+            ->icon(Heroicon::OutlinedBanknotes)
+            ->color('success')
+            ->visible(fn (Order $record) => WarehouseScope::canAccessWarehouse($record->warehouse_id)
+                && $record->payment_method === PaymentMethod::ManualTransfer
+                && $record->order_status !== OrderStatus::Cancelled
+                && in_array($record->payment_status, [PaymentStatus::Unpaid, PaymentStatus::Pending], true))
+            ->modalDescription('Check your bank statement first. Marking it paid sends the order to the warehouse.')
+            ->form([
+                TextInput::make('reference')
+                    ->label('Bank / wallet transaction reference')
+                    ->helperText('From the payment that has this order number in its remarks.')
+                    ->required()
+                    ->maxLength(100),
+            ])
+            ->action(function (Order $record, array $data) {
+                try {
+                    app(PaymentModeService::class)->markManualPaymentReceived($record, $data['reference'], auth()->id());
+                } catch (OutOfStockException $e) {
+                    Notification::make()->title('Not marked paid: some items are now out of stock.')->body($e->getMessage())->danger()->send();
+
+                    return;
+                }
+
+                Notification::make()->title("Order {$record->order_number} marked paid and sent to the warehouse.")->success()->send();
             });
     }
 

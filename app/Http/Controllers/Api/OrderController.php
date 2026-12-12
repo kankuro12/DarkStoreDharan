@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Services\Inventory\StockReservationService;
+use App\Services\Payment\PaymentModeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -38,6 +39,8 @@ class OrderController extends Controller
                 'payment_status' => $order->payment_status->value,
                 'delivery_status' => $order->delivery_status->value,
                 'placed_at' => $order->placed_at?->toIso8601String(),
+                // Post-payment orders: where and how to pay (null when nothing is owed manually).
+                'payment_instructions' => app(PaymentModeService::class)->instructionsFor($order),
                 'address' => $order->address ? [
                     'full_name' => $order->address->full_name,
                     'phone' => $order->address->phone,

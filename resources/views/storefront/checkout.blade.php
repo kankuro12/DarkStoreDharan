@@ -162,6 +162,16 @@
                     </div>
                 </div>
 
+                @if($paymentMethods['postpayment'] ?? false)
+                    {{-- Post-payment mode (set by admin): order first, then pay by QR / bank transfer. --}}
+                    <label class="flex items-start gap-3.5 p-4 rounded-2xl border border-slate-900 bg-slate-50">
+                        <input type="radio" name="payment_method" value="manual_transfer" checked class="mt-1 accent-slate-900">
+                        <div class="flex-1">
+                            <span class="font-bold text-xs text-slate-900">Pay after ordering (QR / Bank transfer)</span>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Place your order now. You&rsquo;ll then see our QR codes and bank details. Pay the total and write your order number in the payment remarks.</p>
+                        </div>
+                    </label>
+                @else
                 <div class="space-y-3">
                     <!-- COD Option with Multi-Level Rule Engine Feedback -->
                     <label class="flex items-start gap-3.5 p-4 rounded-2xl border transition-all duration-150 {{ $paymentMethods['cod'] ? 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 cursor-pointer has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50' : 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed' }}">
@@ -227,6 +237,7 @@
                         </div>
                     </label>
                 </div>
+                @endif
             </div>
 
         </div>

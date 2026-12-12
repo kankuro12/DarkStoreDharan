@@ -47,6 +47,10 @@
     </div>
 
     <!-- Stepper Progress -->
+    @if(! empty($paymentInstructions))
+        @include('storefront.partials.payment-instructions', ['instructions' => $paymentInstructions])
+    @endif
+
     <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-6">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 class="text-sm font-extrabold text-slate-950">

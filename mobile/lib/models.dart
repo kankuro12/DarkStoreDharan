@@ -243,6 +243,9 @@ class CheckoutQuote {
   final bool codAvailable;
   final List<String> codDisabledReasons;
 
+  /// Post-payment mode (set by admin): the order is placed first and paid afterwards by QR / bank transfer.
+  final bool postpayment;
+
   /// 'area' (fee from the delivery area) or 'weight' (fee from cart weight slabs), set system-wide by admin.
   final String deliveryChargeMode;
   final double? cartWeightKg;
@@ -261,6 +264,7 @@ class CheckoutQuote {
     required this.estimatedDelivery,
     required this.codAvailable,
     required this.codDisabledReasons,
+    this.postpayment = false,
     this.deliveryChargeMode = 'area',
     this.cartWeightKg,
     required this.couponCode,
@@ -279,6 +283,7 @@ class CheckoutQuote {
       estimatedDelivery: j['estimated_delivery']?.toString() ?? '',
       codAvailable: pm['cod'] == true,
       codDisabledReasons: ((pm['cod_disabled_reasons'] as List?) ?? []).map((e) => e.toString()).toList(),
+      postpayment: pm['postpayment'] == true || j['payment_mode'] == 'postpayment',
       deliveryChargeMode: j['delivery_charge_mode']?.toString() == 'weight' ? 'weight' : 'area',
       cartWeightKg: j['cart_weight_kg'] == null ? null : _d(j['cart_weight_kg']),
       couponCode: j.containsKey('coupon_code') ? (j['coupon_code']?.toString() ?? '') : null,
@@ -287,6 +292,11 @@ class CheckoutQuote {
   }
 
   bool get isWeightBased => deliveryChargeMode == 'weight';
+
+  /// The order can be placed: pay-after-ordering in post-payment mode, otherwise cash on delivery.
+  bool get canPlace => postpayment || codAvailable;
+
+  String get paymentMethod => postpayment ? 'manual_transfer' : 'cod';
 }
 
 class QuoteItem {
@@ -365,6 +375,9 @@ class OrderDetail {
   final List<OrderItem> items;
   final Rider? rider;
 
+  /// Where to pay a post-payment order; null when nothing is owed by QR / bank transfer.
+  final PaymentInstructions? paymentInstructions;
+
   OrderDetail({
     required this.orderNumber,
     this.city,
@@ -382,6 +395,7 @@ class OrderDetail {
     this.addressText,
     required this.items,
     this.rider,
+    this.paymentInstructions,
   });
 
   factory OrderDetail.fromJson(Map<String, dynamic> j) {
@@ -403,8 +417,18 @@ class OrderDetail {
       addressText: addr?['formatted']?.toString(),
       items: ((j['items'] as List?) ?? []).whereType<Map<String, dynamic>>().map(OrderItem.fromJson).toList(),
       rider: Rider.fromJson(j['rider']),
+      paymentInstructions: PaymentInstructions.fromJson(j['payment_instructions']),
     );
   }
+
+  /// A post-payment order held until staff verify the customer's QR / bank transfer.
+  bool get awaitingPayment => paymentInstructions != null && orderStatus == 'pending';
+
+  String get paymentMethodLabel => switch (paymentMethod) {
+    'cod' => 'Cash on delivery',
+    'manual_transfer' => 'QR / bank transfer',
+    _ => paymentMethod.toUpperCase(),
+  };
 
   bool get isClosed => const ['delivered', 'cancelled', 'returned'].contains(orderStatus);
 
@@ -460,4 +484,59 @@ class PlacedOrder {
   final double grandTotal;
 
   PlacedOrder({required this.orderNumber, required this.grandTotal});
+}
+
+/// Post-payment: pay [amount] into one of [accounts], writing [reference] (the order number) in the remarks.
+class PaymentInstructions {
+  final String reference;
+  final double amount;
+  final String note;
+  final List<PaymentAccountInfo> accounts;
+
+  PaymentInstructions({required this.reference, required this.amount, required this.note, required this.accounts});
+
+  static PaymentInstructions? fromJson(dynamic j) {
+    if (j is! Map<String, dynamic>) return null;
+    return PaymentInstructions(
+      reference: j['reference']?.toString() ?? '',
+      amount: _d(j['amount']),
+      note: j['note']?.toString() ?? '',
+      accounts: ((j['accounts'] as List?) ?? []).whereType<Map<String, dynamic>>().map(PaymentAccountInfo.fromJson).toList(),
+    );
+  }
+}
+
+class PaymentAccountInfo {
+  final String title;
+  final String? qrImageUrl;
+  final String? bankName;
+  final String? accountName;
+  final String? accountNumber;
+  final String? branch;
+  final String? instructions;
+
+  PaymentAccountInfo({
+    required this.title,
+    this.qrImageUrl,
+    this.bankName,
+    this.accountName,
+    this.accountNumber,
+    this.branch,
+    this.instructions,
+  });
+
+  static String? _s(dynamic v) {
+    final s = v?.toString().trim();
+    return (s == null || s.isEmpty) ? null : s;
+  }
+
+  factory PaymentAccountInfo.fromJson(Map<String, dynamic> j) => PaymentAccountInfo(
+    title: j['title']?.toString() ?? '',
+    qrImageUrl: _s(j['qr_image_url']),
+    bankName: _s(j['bank_name']),
+    accountName: _s(j['account_name']),
+    accountNumber: _s(j['account_number']),
+    branch: _s(j['branch']),
+    instructions: _s(j['instructions']),
+  );
 }

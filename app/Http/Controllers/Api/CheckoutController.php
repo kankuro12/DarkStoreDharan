@@ -7,6 +7,7 @@ use App\Exceptions\OutOfStockException;
 use App\Http\Controllers\Controller;
 use App\Services\Cart\CartService;
 use App\Services\Checkout\CheckoutService;
+use App\Services\Payment\PaymentModeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -62,7 +63,7 @@ class CheckoutController extends Controller
             'items' => 'nullable|array',
             'items.*.variant_id' => 'required_with:items|integer|exists:product_variants,id',
             'items.*.quantity' => 'required_with:items|integer|min:1',
-            'payment_method' => 'required|string|in:cod,esewa,khalti,fonepay',
+            'payment_method' => 'required|string|in:cod,esewa,khalti,fonepay,manual_transfer',
             'coupon_code' => 'nullable|string|max:50',
             'notes' => 'nullable|string|max:500',
         ]);
@@ -100,6 +101,7 @@ class CheckoutController extends Controller
                     'warehouse' => $order->warehouse?->name,
                     'city' => $order->city?->name,
                     'placed_at' => $order->placed_at?->toIso8601String(),
+                    'payment_instructions' => app(PaymentModeService::class)->instructionsFor($order),
                 ],
             ], 201);
         } catch (OutOfStockException $e) {

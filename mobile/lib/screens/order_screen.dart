@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -129,6 +130,10 @@ class _OrderScreenState extends State<OrderScreen> {
               const SizedBox(height: 6),
             ],
             _Status(order: order!, tracking: tracking),
+            if (order.paymentInstructions != null) ...[
+              const SizedBox(height: 24),
+              PaymentInstructionsCard(instructions: order.paymentInstructions!),
+            ],
             if (rider != null) ...[const SizedBox(height: 28), _RiderRow(rider: rider)],
             const SectionTitle('Items', padding: EdgeInsets.fromLTRB(0, 32, 0, 8)),
             for (final i in order.items)
@@ -147,10 +152,7 @@ class _OrderScreenState extends State<OrderScreen> {
             const SizedBox(height: 12),
             BillSummary(subtotal: order.subtotal, discount: order.discount, deliveryFee: order.deliveryFee, total: order.grandTotal),
             const SizedBox(height: 4),
-            Text(
-              '${order.paymentMethod == 'cod' ? 'Cash on delivery' : order.paymentMethod.toUpperCase()}, ${humanize(order.paymentStatus).toLowerCase()}',
-              style: AppText.small,
-            ),
+            Text('${order.paymentMethodLabel}, ${humanize(order.paymentStatus).toLowerCase()}', style: AppText.small),
             if (order.addressText != null) ...[
               const SectionTitle('Deliver to', padding: EdgeInsets.fromLTRB(0, 32, 0, 8)),
               Text(order.addressName ?? '', style: const TextStyle(fontSize: 14.5)),
@@ -211,6 +213,8 @@ class _Status extends StatelessWidget {
         ? humanize(order.orderStatus)
         : order.orderStatus == 'delivered'
         ? 'Delivered'
+        : order.awaitingPayment
+        ? 'Waiting for payment'
         : current == 0
         ? 'Waiting for the store'
         : stages[current].$1;
@@ -225,6 +229,8 @@ class _Status extends StatelessWidget {
               ? 'This order won\'t be delivered.'
               : order.orderStatus == 'delivered'
               ? 'Thanks for ordering.'
+              : order.awaitingPayment
+              ? 'Your items are held for you. We start preparing the order once your payment is verified.'
               : 'Arriving in about ${tracking?.estimatedMinutes ?? 30} minutes.',
           style: AppText.small.copyWith(fontSize: 14),
         ),
@@ -365,4 +371,116 @@ String formatOrderTime(DateTime t) {
   final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return sameDay ? '$hh:$mm $ampm' : '${t.day} ${months[t.month - 1]}, $hh:$mm $ampm';
+}
+
+/// Post-payment orders: the amount, the order number to quote, and the city's QR codes / bank accounts.
+class PaymentInstructionsCard extends StatelessWidget {
+  const PaymentInstructionsCard({super.key, required this.instructions});
+
+  final PaymentInstructions instructions;
+
+  void _copy(BuildContext context, String value, String what) {
+    Clipboard.setData(ClipboardData(text: value));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what copied')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF59E0B), width: 1.5),
+        color: const Color(0xFFFFFBEB),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Complete your payment', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(
+            'Pay ${rs(instructions.amount)} to any account below and write this order number in the payment remarks:',
+            style: AppText.small,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text(
+                instructions.reference,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
+              ),
+              IconButton(
+                tooltip: 'Copy order number',
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                onPressed: () => _copy(context, instructions.reference, 'Order number'),
+              ),
+            ],
+          ),
+          const Text(
+            'We check the payment against our bank statement, mark your order paid and then start preparing it.',
+            style: AppText.small,
+          ),
+          if (instructions.accounts.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text(
+                'Payment details for your city aren\'t listed yet. Our team will contact you about payment.',
+                style: AppText.small,
+              ),
+            ),
+          for (final a in instructions.accounts) ...[
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  if (a.qrImageUrl != null) ...[
+                    const SizedBox(height: 10),
+                    Center(
+                      child: SizedBox(width: 220, height: 220, child: NetImage(a.qrImageUrl, fit: BoxFit.contain, radius: 8)),
+                    ),
+                  ],
+                  if (a.bankName != null) _row('Bank', a.bankName!),
+                  if (a.accountName != null) _row('Account name', a.accountName!),
+                  if (a.accountNumber != null)
+                    Row(
+                      children: [
+                        Expanded(child: _row('Account no.', a.accountNumber!)),
+                        IconButton(
+                          tooltip: 'Copy account number',
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          onPressed: () => _copy(context, a.accountNumber!, 'Account number'),
+                        ),
+                      ],
+                    ),
+                  if (a.branch != null) _row('Branch', a.branch!),
+                  if (a.instructions != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(a.instructions!, style: AppText.small),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(String label, String value) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Row(
+      children: [
+        SizedBox(width: 110, child: Text(label, style: AppText.small)),
+        Expanded(
+          child: Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
 }
