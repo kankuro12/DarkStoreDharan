@@ -12,6 +12,7 @@ use App\Models\DeliveryAgent;
 use App\Models\Order;
 use App\Services\Inventory\StockReservationService;
 use App\Services\Payment\PaymentModeService;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -44,8 +45,8 @@ class OrderResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
     /**
-     * Warehouse managers only ever see their own warehouse's orders. There are
-     * no staff policies in this app, so the scope and record checks live here.
+     * Warehouse managers only ever see their own warehouse's orders; city-scoped
+     * staff only ever see their own city's orders.
      */
     public static function getEloquentQuery(): Builder
     {
@@ -53,12 +54,18 @@ class OrderResource extends Resource
             ->when(
                 WarehouseScope::managedWarehouseId(),
                 fn (Builder $query, int $warehouseId) => $query->where('orders.warehouse_id', $warehouseId)
+            )
+            ->when(
+                CityScope::managedCityId(),
+                fn (Builder $query, int $cityId) => $query->where('orders.city_id', $cityId)
             );
     }
 
     public static function canView(Model $record): bool
     {
-        return $record instanceof Order && WarehouseScope::canAccessWarehouse($record->warehouse_id);
+        return $record instanceof Order
+            && WarehouseScope::canAccessWarehouse($record->warehouse_id)
+            && CityScope::canAccessCity($record->city_id);
     }
 
     /**

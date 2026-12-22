@@ -76,7 +76,7 @@ Route::prefix('rider')->controller(RiderController::class)->group(function () {
 });
 
 // Vendor app (token sign-in; same rules as the /vendor panel, never any customer data)
-Route::prefix('vendor')->controller(VendorController::class)->group(function () {
+Route::prefix('vendor')->middleware('vendor.enabled')->controller(VendorController::class)->group(function () {
     Route::post('/login', 'login')->middleware('throttle:10,1');
     Route::get('/signup/options', 'signupOptions');
     Route::post('/signup/code', 'signupCode')->middleware('throttle:5,1'); // per IP, on top of OtpService's per-phone limit
@@ -100,7 +100,13 @@ Route::prefix('vendor')->controller(VendorController::class)->group(function () 
 
 // Vendor and rider account self-service, identical for both apps: verification, documents, password, location.
 foreach (['rider', 'vendor'] as $kind) {
-    Route::prefix($kind)->controller(PartnerAccountController::class)->group(function () use ($kind) {
+    $routeGroup = Route::prefix($kind)->controller(PartnerAccountController::class);
+
+    if ($kind === 'vendor') {
+        $routeGroup = $routeGroup->middleware('vendor.enabled');
+    }
+
+    $routeGroup->group(function () use ($kind) {
         Route::post('/password/code', 'passwordCode')->defaults('kind', $kind)->middleware('throttle:5,1');
         Route::post('/password/reset', 'passwordReset')->defaults('kind', $kind)->middleware('throttle:10,1');
 

@@ -6,6 +6,7 @@ use App\Enums\InventoryMovementType;
 use App\Filament\Resources\InventoryMovements\Pages\ListInventoryMovements;
 use App\Models\InventoryMovement;
 use App\Models\Warehouse;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
@@ -46,6 +47,23 @@ class InventoryMovementResource extends Resource
     public static function canDelete(mixed $record): bool
     {
         return false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery()
+            ->when(
+                WarehouseScope::managedWarehouseId(),
+                fn (Builder $q, int $warehouseId) => $q->where('inventory_movements.warehouse_id', $warehouseId)
+            );
+
+        $cityWarehouseIds = CityScope::managedWarehouseIds();
+
+        if ($cityWarehouseIds !== null) {
+            $query->whereIn('inventory_movements.warehouse_id', $cityWarehouseIds);
+        }
+
+        return $query;
     }
 
     public static function table(Table $table): Table
@@ -100,10 +118,19 @@ class InventoryMovementResource extends Resource
                 SelectFilter::make('warehouse_id')
                     ->label('Warehouse')
                     ->relationship('warehouse', 'name')
-                    ->options(fn (): array => WarehouseScope::managedOnly()
-                        ? [(string) WarehouseScope::managedWarehouseId() => WarehouseScope::managedWarehouseName()]
-                        : Warehouse::active()->pluck('name', 'id')->toArray()
-                    ),
+                    ->options(function (): array {
+                        if (WarehouseScope::managedOnly()) {
+                            return [(string) WarehouseScope::managedWarehouseId() => WarehouseScope::managedWarehouseName()];
+                        }
+
+                        return Warehouse::active()
+                            ->when(
+                                CityScope::managedCityId(),
+                                fn (Builder $query, int $cityId) => $query->whereHas('cities', fn (Builder $cities) => $cities->whereKey($cityId))
+                            )
+                            ->pluck('name', 'id')
+                            ->toArray();
+                    }),
                 SelectFilter::make('type')
                     ->options(InventoryMovementType::class)
                     ->multiple(),

@@ -300,9 +300,13 @@
                         <h5 id="work-with-us" class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Work With Us</h5>
                         <ul class="space-y-1.5 text-[11px]">
                             <li><a href="{{ url('/rider/register') }}" class="hover:text-slate-900 transition">Become a Delivery Rider</a></li>
-                            <li><a href="{{ url('/vendor/register') }}" class="hover:text-slate-900 transition">Supply Products to Us</a></li>
+                            @if($vendorEnabled ?? true)
+                                <li><a href="{{ url('/vendor/register') }}" class="hover:text-slate-900 transition">Supply Products to Us</a></li>
+                            @endif
                             <li><a href="{{ url('/rider/login') }}" class="hover:text-slate-900 transition">Rider Login</a></li>
-                            <li><a href="{{ url('/vendor/login') }}" class="hover:text-slate-900 transition">Supplier Login</a></li>
+                            @if($vendorEnabled ?? true)
+                                <li><a href="{{ url('/vendor/login') }}" class="hover:text-slate-900 transition">Supplier Login</a></li>
+                            @endif
                         </ul>
                     </nav>
                 </div>

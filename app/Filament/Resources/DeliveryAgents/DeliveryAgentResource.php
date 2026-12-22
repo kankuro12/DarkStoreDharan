@@ -11,6 +11,7 @@ use App\Filament\Shared\AuditedUpdate;
 use App\Filament\Shared\KycDocumentsRelationManager;
 use App\Models\DeliveryAgent;
 use App\Models\Warehouse;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -48,6 +49,27 @@ class DeliveryAgentResource extends Resource
         return Gate::allows('manage-riders');
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(CityScope::managedCityId(), fn (Builder $query, int $cityId) => $query->where('city_id', $cityId));
+    }
+
+    public static function canView(Model $record): bool
+    {
+        return $record instanceof DeliveryAgent && CityScope::canAccessCity($record->city_id);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canView($record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canView($record);
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema
@@ -64,10 +86,20 @@ class DeliveryAgentResource extends Resource
                         ->helperText('Leave blank to keep the current password.'),
                 ]),
                 Section::make('Location (fixed; riders request changes)')->columns(2)->schema([
-                    Select::make('city_id')->relationship('city', 'name')->required()->live(),
+                    Select::make('city_id')
+                        ->relationship('city', 'name')
+                        ->default(fn (): ?int => CityScope::managedCityId())
+                        ->disabled(fn (): bool => CityScope::managedOnly())
+                        ->dehydrated()
+                        ->required()
+                        ->live(),
                     Select::make('home_warehouse_id')
                         ->label('Home hub')
-                        ->options(fn (Get $get) => Warehouse::whereHas('cities', fn ($q) => $q->whereKey($get('city_id')))->pluck('name', 'id')),
+                        ->options(function (Get $get): array {
+                            $cityId = CityScope::managedCityId() ?? $get('city_id');
+
+                            return Warehouse::whereHas('cities', fn ($q) => $q->whereKey($cityId))->pluck('name', 'id')->all();
+                        }),
                     TextInput::make('base_latitude')->numeric(),
                     TextInput::make('base_longitude')->numeric(),
                 ]),
@@ -104,7 +136,10 @@ class DeliveryAgentResource extends Resource
             ])
             ->defaultSort('submitted_at', 'desc')
             ->filters([
-                SelectFilter::make('city_id')->relationship('city', 'name')->label('City'),
+                SelectFilter::make('city_id')
+                    ->relationship('city', 'name')
+                    ->label('City')
+                    ->visible(fn (): bool => ! CityScope::managedOnly()),
                 SelectFilter::make('vehicle_type')->options(VehicleType::class),
             ])
             ->recordActions([
@@ -112,7 +147,13 @@ class DeliveryAgentResource extends Resource
                 ActionGroup::make([
                     EditAction::make()
                         ->mutateRecordDataUsing(fn (array $data, Model $record) => AuditedUpdate::withHiddenFields($data, $record))
-                        ->using(fn (Model $record, array $data) => AuditedUpdate::save($record, $data, 'rider_updated_by_admin')),
+                        ->using(function (Model $record, array $data): Model {
+                            if ($cityId = CityScope::managedCityId()) {
+                                $data['city_id'] = $cityId;
+                            }
+
+                            return AuditedUpdate::save($record, $data, 'rider_updated_by_admin');
+                        }),
                     DeleteAction::make(),
                 ]),
             ]);

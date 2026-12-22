@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureAppAccount;
+use App\Http\Middleware\EnsureVendorFeatureEnabled;
 use App\Http\Middleware\UseCustomerGuard;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -17,7 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             UseCustomerGuard::class,
         ]);
-        $middleware->alias(['app.account' => \App\Http\Middleware\EnsureAppAccount::class]);
+        $middleware->alias([
+            'app.account' => EnsureAppAccount::class,
+            'vendor.enabled' => EnsureVendorFeatureEnabled::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

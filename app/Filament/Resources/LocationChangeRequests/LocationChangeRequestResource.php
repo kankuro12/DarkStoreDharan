@@ -7,9 +7,12 @@ use App\Exceptions\VerificationException;
 use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\LocationChangeRequests\Pages\ManageLocationChangeRequests;
 use App\Models\City;
+use App\Models\DeliveryAgent;
 use App\Models\LocationChangeRequest;
+use App\Models\Vendor;
 use App\Models\Warehouse;
 use App\Services\Verification\LocationChangeService;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -47,7 +50,17 @@ class LocationChangeRequestResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->whereIn('requestable_type', static::allowedTypes())->with('requestable');
+        return parent::getEloquentQuery()
+            ->whereIn('requestable_type', static::allowedTypes())
+            ->when(
+                CityScope::managedCityId(),
+                fn (Builder $query, int $cityId) => $query->whereHasMorph(
+                    'requestable',
+                    [DeliveryAgent::class, Vendor::class],
+                    fn (Builder $morphQuery) => $morphQuery->where('city_id', $cityId)
+                )
+            )
+            ->with('requestable');
     }
 
     public static function describe(array $location): string
@@ -76,14 +89,26 @@ class LocationChangeRequestResource extends Resource
             ->recordActions([
                 Action::make('approve')
                     ->color('success')
-                    ->visible(fn (LocationChangeRequest $r) => $r->status === LocationChangeStatus::Pending)
+                    ->visible(fn (LocationChangeRequest $r): bool => $r->status === LocationChangeStatus::Pending
+                        && (! CityScope::managedOnly()
+                            || ! isset($r->proposed['city_id'])
+                            || (int) $r->proposed['city_id'] === CityScope::managedCityId()))
                     ->schema([Textarea::make('note')->maxLength(500)])
-                    ->action(fn (LocationChangeRequest $r, array $data) => static::decide(fn (LocationChangeService $s) => $s->approve($r, auth()->user(), $data['note'] ?? null))),
+                    ->action(function (LocationChangeRequest $r, array $data): void {
+                        abort_unless(CityScope::canAccessCity($r->requestable?->city_id), 403);
+                        if (CityScope::managedOnly() && isset($r->proposed['city_id'])) {
+                            abort_unless((int) $r->proposed['city_id'] === CityScope::managedCityId(), 403);
+                        }
+                        static::decide(fn (LocationChangeService $s) => $s->approve($r, auth()->user(), $data['note'] ?? null));
+                    }),
                 Action::make('reject')
                     ->color('danger')
                     ->visible(fn (LocationChangeRequest $r) => $r->status === LocationChangeStatus::Pending)
                     ->schema([Textarea::make('note')->label('Reason (texted to the requester)')->required()->maxLength(500)])
-                    ->action(fn (LocationChangeRequest $r, array $data) => static::decide(fn (LocationChangeService $s) => $s->reject($r, auth()->user(), $data['note']))),
+                    ->action(function (LocationChangeRequest $r, array $data): void {
+                        abort_unless(CityScope::canAccessCity($r->requestable?->city_id), 403);
+                        static::decide(fn (LocationChangeService $s) => $s->reject($r, auth()->user(), $data['note']));
+                    }),
             ]);
     }
 

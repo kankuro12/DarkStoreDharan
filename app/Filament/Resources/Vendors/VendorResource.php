@@ -10,6 +10,7 @@ use App\Filament\Resources\Vendors\Pages\ViewVendor;
 use App\Filament\Shared\AuditedUpdate;
 use App\Filament\Shared\KycDocumentsRelationManager;
 use App\Models\Vendor;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -45,6 +46,27 @@ class VendorResource extends Resource
         return Gate::allows('manage-vendors');
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(CityScope::managedCityId(), fn (Builder $query, int $cityId) => $query->where('city_id', $cityId));
+    }
+
+    public static function canView(Model $record): bool
+    {
+        return $record instanceof Vendor && CityScope::canAccessCity($record->city_id);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canView($record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canView($record);
+    }
+
     public static function getGloballySearchableAttributes(): array
     {
         return Gate::allows('manage-vendors') ? ['legal_name', 'trade_name', 'pan_number', 'phone'] : [];
@@ -74,7 +96,12 @@ class VendorResource extends Resource
                     ->helperText('Leave blank to keep the current password.'),
             ]),
             Section::make('Pickup location (fixed; vendors request changes)')->columns(2)->collapsed()->schema([
-                Select::make('city_id')->relationship('city', 'name')->required(),
+                Select::make('city_id')
+                    ->relationship('city', 'name')
+                    ->default(fn (): ?int => CityScope::managedCityId())
+                    ->disabled(fn (): bool => CityScope::managedOnly())
+                    ->dehydrated()
+                    ->required(),
                 TextInput::make('pickup_district'),
                 TextInput::make('pickup_municipality'),
                 TextInput::make('pickup_ward'),
@@ -108,14 +135,23 @@ class VendorResource extends Resource
             ])
             ->defaultSort('submitted_at', 'desc')
             ->filters([
-                SelectFilter::make('city_id')->relationship('city', 'name')->label('City'),
+                SelectFilter::make('city_id')
+                    ->relationship('city', 'name')
+                    ->label('City')
+                    ->visible(fn (): bool => ! CityScope::managedOnly()),
                 SelectFilter::make('business_type')->options(BusinessType::class),
             ])
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make()
                     ->mutateRecordDataUsing(fn (array $data, Model $record) => AuditedUpdate::withHiddenFields($data, $record))
-                    ->using(fn (Model $record, array $data) => AuditedUpdate::save($record, $data, 'vendor_updated_by_admin')),
+                    ->using(function (Model $record, array $data): Model {
+                        if ($cityId = CityScope::managedCityId()) {
+                            $data['city_id'] = $cityId;
+                        }
+
+                        return AuditedUpdate::save($record, $data, 'vendor_updated_by_admin');
+                    }),
             ]);
     }
 

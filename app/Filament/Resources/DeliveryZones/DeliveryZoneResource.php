@@ -5,6 +5,7 @@ namespace App\Filament\Resources\DeliveryZones;
 use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\DeliveryZones\Pages\ManageDeliveryZones;
 use App\Models\DeliveryZone;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -17,6 +18,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /** Admin-preset Area / Chowk / Ward list customers must pick from at checkout. */
 class DeliveryZoneResource extends Resource
@@ -31,10 +34,32 @@ class DeliveryZoneResource extends Resource
 
     protected static ?string $modelLabel = 'delivery area';
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(CityScope::managedCityId(), fn (Builder $query, int $cityId) => $query->where('city_id', $cityId));
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record instanceof DeliveryZone && CityScope::canAccessCity($record->city_id);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(2)->components([
-            Select::make('city_id')->relationship('city', 'name')->required()->preload(),
+            Select::make('city_id')
+                ->relationship('city', 'name')
+                ->default(fn (): ?int => CityScope::managedCityId())
+                ->disabled(fn (): bool => CityScope::managedOnly())
+                ->dehydrated()
+                ->required()
+                ->preload(),
             TextInput::make('name')
                 ->label('Area / Chowk / Ward')
                 ->helperText('Shown to customers exactly like this, e.g. "Bhanuchowk, Ward 3".')
@@ -60,9 +85,22 @@ class DeliveryZoneResource extends Resource
                 TextColumn::make('status')->badge()->color(fn (string $state) => $state === 'active' ? 'success' : 'gray'),
             ])
             ->filters([
-                SelectFilter::make('city_id')->relationship('city', 'name')->label('City'),
+                SelectFilter::make('city_id')
+                    ->relationship('city', 'name')
+                    ->label('City')
+                    ->visible(fn (): bool => ! CityScope::managedOnly()),
             ])
-            ->recordActions([EditAction::make(), DeleteAction::make()]);
+            ->recordActions([
+                EditAction::make()
+                    ->mutateDataUsing(function (array $data): array {
+                        if ($cityId = CityScope::managedCityId()) {
+                            $data['city_id'] = $cityId;
+                        }
+
+                        return $data;
+                    }),
+                DeleteAction::make(),
+            ]);
     }
 
     public static function getPages(): array

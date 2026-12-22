@@ -8,6 +8,7 @@ use App\Models\DeliveryAgent;
 use App\Models\Order;
 use App\Models\Warehouse;
 use App\Services\Delivery\DeliveryOfferService;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -43,11 +44,10 @@ class WarehouseOperations extends Page
         }
 
         $user = auth()->user();
-        if ($user && $user->warehouse_id) {
+        if ($user && $user->warehouse_id && WarehouseScope::canAccessWarehouse($user->warehouse_id)) {
             $this->selectedWarehouseId = $user->warehouse_id;
         } else {
-            $firstWarehouse = Warehouse::active()->first();
-            $this->selectedWarehouseId = $firstWarehouse?->id;
+            $this->selectedWarehouseId = $this->warehouses->first()?->id;
         }
     }
 
@@ -57,25 +57,41 @@ class WarehouseOperations extends Page
     }
 
     /**
-     * Floor actions may only ever touch the manager's own warehouse — the blade
-     * hides the switcher, and this stops forged Livewire calls reaching through.
+     * Floor actions may only ever touch the manager's own warehouse (or a warehouse
+     * inside the staff member's city) — stops forged Livewire calls reaching through.
      */
     private function scopedWarehouseId(): ?int
     {
-        return WarehouseScope::managedWarehouseId() ?? $this->selectedWarehouseId;
+        if (WarehouseScope::managedWarehouseId()) {
+            return WarehouseScope::managedWarehouseId();
+        }
+
+        if ($this->selectedWarehouseId && WarehouseScope::canAccessWarehouse($this->selectedWarehouseId)) {
+            return $this->selectedWarehouseId;
+        }
+
+        return $this->warehouses->first()?->id;
     }
 
     private function findScopedOrder(int $orderId): Order
     {
         $order = Order::findOrFail($orderId);
-        abort_unless(WarehouseScope::canAccessWarehouse($order->warehouse_id), 403);
+        abort_unless(
+            WarehouseScope::canAccessWarehouse($order->warehouse_id) && CityScope::canAccessCity($order->city_id),
+            403
+        );
 
         return $order;
     }
 
     public function getWarehousesProperty()
     {
-        return Warehouse::active()->get();
+        return Warehouse::active()
+            ->when(
+                CityScope::managedCityId(),
+                fn ($query, int $cityId) => $query->whereHas('cities', fn ($cities) => $cities->whereKey($cityId))
+            )
+            ->get();
     }
 
     public function getOrdersProperty(): array

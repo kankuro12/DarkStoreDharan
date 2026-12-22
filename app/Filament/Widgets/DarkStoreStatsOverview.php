@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Enums\OrderStatus;
 use App\Models\Inventory;
 use App\Models\Order;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -14,8 +15,12 @@ class DarkStoreStatsOverview extends StatsOverviewWidget
     protected function getStats(): array
     {
         $warehouseId = WarehouseScope::managedWarehouseId();
+        $cityId = $warehouseId ? null : CityScope::managedCityId();
+        $cityWarehouseIds = $cityId ? (CityScope::managedWarehouseIds() ?? []) : null;
 
-        $orders = Order::query()->when($warehouseId, fn ($query) => $query->where('warehouse_id', $warehouseId));
+        $orders = Order::query()
+            ->when($warehouseId, fn ($query) => $query->where('warehouse_id', $warehouseId))
+            ->when($cityId, fn ($query) => $query->where('city_id', $cityId));
 
         $todayOrdersCount = (clone $orders)->whereDate('placed_at', today())->count();
 
@@ -27,6 +32,7 @@ class DarkStoreStatsOverview extends StatsOverviewWidget
 
         $lowStockCount = Inventory::query()
             ->when($warehouseId, fn ($query) => $query->where('warehouse_id', $warehouseId))
+            ->when($cityWarehouseIds !== null, fn ($query) => $query->whereIn('warehouse_id', $cityWarehouseIds))
             ->get()
             ->filter(fn ($inventory) => $inventory->isLowStock())
             ->count();

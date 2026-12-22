@@ -26,6 +26,21 @@ class AuditLogResource extends Resource
 
     protected static ?string $navigationLabel = 'Audit Logs';
 
+    public static function canViewAny(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return static::canViewAny() ? parent::getGloballySearchableAttributes() : [];
+    }
+
     public static function canCreate(): bool
     {
         return false; // Append-only (§31.7)

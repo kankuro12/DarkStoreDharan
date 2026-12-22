@@ -8,6 +8,7 @@ use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use App\Models\Warehouse;
 use App\Services\Inventory\InventoryService;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -34,6 +35,23 @@ class InventoryResource extends Resource
     protected static ?string $navigationLabel = 'Inventory & Stock';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCube;
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery()
+            ->when(
+                WarehouseScope::managedWarehouseId(),
+                fn (Builder $q, int $warehouseId) => $q->where('inventories.warehouse_id', $warehouseId)
+            );
+
+        $cityWarehouseIds = CityScope::managedWarehouseIds();
+
+        if ($cityWarehouseIds !== null) {
+            $query->whereIn('inventories.warehouse_id', $cityWarehouseIds);
+        }
+
+        return $query;
+    }
 
     public static function canEdit(Model $record): bool
     {
@@ -126,6 +144,8 @@ class InventoryResource extends Resource
                         $service = app(InventoryService::class);
 
                         foreach ($records as $record) {
+                            abort_unless(WarehouseScope::canManageStock($record->warehouse_id), 403);
+
                             $service->adjustStock(
                                 $record->warehouse_id,
                                 $record->product_variant_id,
@@ -150,7 +170,7 @@ class InventoryResource extends Resource
             ->label('Adjust Stock')
             ->icon(Heroicon::OutlinedArrowsUpDown)
             ->color('warning')
-            ->visible(fn (Inventory $record) => WarehouseScope::canAccessWarehouse($record->warehouse_id))
+            ->visible(fn (Inventory $record) => WarehouseScope::canManageStock($record->warehouse_id))
             ->form([
                 TextInput::make('quantity_delta')
                     ->label('Adjustment Quantity (+ or -)')
@@ -163,6 +183,8 @@ class InventoryResource extends Resource
                     ->required(),
             ])
             ->action(function (Inventory $record, array $data) {
+                abort_unless(WarehouseScope::canManageStock($record->warehouse_id), 403);
+
                 app(InventoryService::class)->adjustStock(
                     $record->warehouse_id,
                     $record->product_variant_id,
@@ -190,6 +212,10 @@ class InventoryResource extends Resource
                     ->label('Destination Warehouse')
                     ->options(fn (Inventory $record) => Warehouse::query()
                         ->whereKeyNot($record->warehouse_id)
+                        ->when(
+                            CityScope::managedCityId(),
+                            fn (Builder $query, int $cityId) => $query->whereHas('cities', fn (Builder $cities) => $cities->whereKey($cityId))
+                        )
                         ->pluck('name', 'id'))
                     ->required(),
                 TextInput::make('quantity')
@@ -203,6 +229,9 @@ class InventoryResource extends Resource
                     ->required(),
             ])
             ->action(function (Inventory $record, array $data) {
+                abort_unless(WarehouseScope::canAccessWarehouse($record->warehouse_id), 403);
+                abort_unless(WarehouseScope::canAccessWarehouse((int) $data['to_warehouse_id']), 403);
+
                 try {
                     app(InventoryService::class)->transfer(
                         $record->warehouse_id,

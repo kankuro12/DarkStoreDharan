@@ -31,7 +31,9 @@ class User extends Authenticatable implements FilamentUser
         'phone',
         'phone_verified_at',
         'warehouse_id',
+        'city_id',
         'cod_blocked',
+        'is_active',
     ];
 
     /**
@@ -57,12 +59,18 @@ class User extends Authenticatable implements FilamentUser
             'password' => 'hashed',
             'role' => UserRole::class,
             'cod_blocked' => 'boolean',
+            'is_active' => 'boolean',
         ];
     }
 
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function city(): BelongsTo
+    {
+        return $this->belongsTo(City::class);
     }
 
     public function orders(): HasMany
@@ -80,6 +88,21 @@ class User extends Authenticatable implements FilamentUser
         return $this->role === UserRole::SuperAdmin;
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->role === UserRole::Admin;
+    }
+
+    public function isCityAdmin(): bool
+    {
+        return $this->role === UserRole::Admin && $this->city_id !== null;
+    }
+
+    public function isActive(): bool
+    {
+        return (bool) ($this->is_active ?? true);
+    }
+
     public function isStaff(): bool
     {
         return $this->role !== UserRole::Customer;
@@ -87,7 +110,14 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        // Allow access to admin panel if user is not a regular customer
-        return $this->isStaff();
+        if (! $this->isStaff() || ! $this->isActive()) {
+            return false;
+        }
+
+        if ($this->role === UserRole::Admin && $this->city_id === null) {
+            return false;
+        }
+
+        return true;
     }
 }

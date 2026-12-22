@@ -6,6 +6,7 @@ use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\Cities\Pages\ManageCities;
 use App\Models\City;
 use App\Models\Product;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -21,6 +22,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 class CityResource extends Resource
@@ -30,6 +33,27 @@ class CityResource extends Resource
     protected static ?string $model = City::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingStorefront;
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(CityScope::managedCityId(), fn (Builder $query, int $cityId) => $query->whereKey($cityId));
+    }
+
+    public static function canCreate(): bool
+    {
+        return ! CityScope::managedOnly();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record instanceof City && CityScope::canAccessCity($record->id);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return ! CityScope::managedOnly();
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -58,6 +82,7 @@ class CityResource extends Resource
                     ->relationship('warehouses', 'name')
                     ->multiple()
                     ->preload()
+                    ->visible(fn (): bool => ! CityScope::managedOnly())
                     ->label('Assigned Dark Stores / Warehouses')
                     ->helperText('Select which fulfillment centers serve this city.'),
                 Toggle::make('cod_enabled')
@@ -170,11 +195,11 @@ class CityResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()->visible(fn (): bool => ! CityScope::managedOnly()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()->visible(fn (): bool => ! CityScope::managedOnly()),
                 ]),
             ]);
     }

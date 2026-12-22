@@ -7,6 +7,7 @@ use App\Filament\Resources\VendorPayouts\Pages\ManageVendorPayouts;
 use App\Models\Vendor;
 use App\Models\VendorPayout;
 use App\Services\Vendor\VendorSettlementService;
+use App\Support\CityScope;
 use BackedEnum;
 use Closure;
 use Filament\Forms\Components\DatePicker;
@@ -20,6 +21,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 
@@ -39,6 +41,15 @@ class VendorPayoutResource extends Resource
         return Gate::allows('manage-vendor-payouts');
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(
+                CityScope::managedCityId(),
+                fn (Builder $query, int $cityId) => $query->whereHas('vendor', fn (Builder $vendors) => $vendors->where('city_id', $cityId))
+            );
+    }
+
     // Payouts are an audit record: corrections are new entries, never edits.
     public static function canEdit($record): bool
     {
@@ -55,9 +66,20 @@ class VendorPayoutResource extends Resource
         return $schema->columns(2)->components([
             Select::make('vendor_id')
                 ->label('Vendor')
-                ->options(fn () => Vendor::orderBy('legal_name')->pluck('legal_name', 'id'))
+                ->options(fn () => Vendor::query()
+                    ->when(CityScope::managedCityId(), fn (Builder $query, int $cityId) => $query->where('city_id', $cityId))
+                    ->orderBy('legal_name')
+                    ->pluck('legal_name', 'id'))
                 ->searchable()
-                ->required(),
+                ->required()
+                ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($cityId = CityScope::managedCityId()) {
+                        $valid = Vendor::query()->whereKey($value)->where('city_id', $cityId)->exists();
+                        if (! $valid) {
+                            $fail('You can only record payouts for vendors in your city.');
+                        }
+                    }
+                }),
             Select::make('method')->options(['bank' => 'Bank transfer', 'wallet' => 'Wallet (eSewa/Khalti)', 'cheque' => 'Cheque'])->required(),
             DatePicker::make('period_from')->required(),
             DatePicker::make('period_to')->required()->afterOrEqual('period_from'),
@@ -100,7 +122,16 @@ class VendorPayoutResource extends Resource
                 TextColumn::make('recorder.name')->label('Recorded by'),
             ])
             ->filters([
-                SelectFilter::make('vendor_id')->relationship('vendor', 'legal_name')->label('Vendor'),
+                SelectFilter::make('vendor_id')
+                    ->relationship(
+                        'vendor',
+                        'legal_name',
+                        fn (Builder $query) => $query->when(
+                            CityScope::managedCityId(),
+                            fn (Builder $q, int $cityId) => $q->where('city_id', $cityId)
+                        )
+                    )
+                    ->label('Vendor'),
             ]);
     }
 

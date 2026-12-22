@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\Cart\CartService;
+use App\Services\Vendor\VendorFeatureService;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -39,12 +40,23 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         // Separate admin abilities per party (staff `web` guard only).
-        Gate::define('manage-riders', fn (User $user) => in_array($user->role, [UserRole::SuperAdmin, UserRole::DeliveryCoordinator], true));
-        Gate::define('manage-vendors', fn (User $user) => in_array($user->role, [UserRole::SuperAdmin, UserRole::CatalogManager], true));
-        Gate::define('manage-vendor-payouts', fn (User $user) => in_array($user->role, [UserRole::SuperAdmin, UserRole::Finance], true));
-        Gate::define('view-kyc-documents', fn (User $user, KycDocument $document) => Gate::forUser($user)->allows(
-            $document->documentable_type === 'vendor' ? 'manage-vendors' : 'manage-riders'
-        ));
+        Gate::define('manage-riders', fn (User $user): bool => in_array($user->role, [UserRole::SuperAdmin, UserRole::Admin, UserRole::DeliveryCoordinator], true));
+        Gate::define('manage-vendors', fn (User $user): bool => app(VendorFeatureService::class)->isEnabled() && in_array($user->role, [UserRole::SuperAdmin, UserRole::Admin, UserRole::CatalogManager], true));
+        Gate::define('manage-vendor-payouts', fn (User $user): bool => app(VendorFeatureService::class)->isEnabled() && in_array($user->role, [UserRole::SuperAdmin, UserRole::Admin, UserRole::Finance], true));
+        Gate::define('manage-staff', fn (User $user): bool => $user->isSuperAdmin() || $user->isCityAdmin());
+        Gate::define('view-kyc-documents', function (User $user, KycDocument $document): bool {
+            $ability = $document->documentable_type === 'vendor' ? 'manage-vendors' : 'manage-riders';
+
+            if (! Gate::forUser($user)->allows($ability)) {
+                return false;
+            }
+
+            if (! $user->isSuperAdmin() && $user->city_id !== null) {
+                return (int) $document->documentable?->city_id === (int) $user->city_id;
+            }
+
+            return true;
+        });
 
         View::composer(['layouts.storefront', 'storefront.*'], function ($view) {
             $cartService = app(CartService::class);
@@ -72,6 +84,7 @@ class AppServiceProvider extends ServiceProvider
                 'cartItemCount' => $cartService->getItemCount(),
                 'cartDetailed' => $cartService->getDetailedCart($currentCity?->id),
                 'storeSettings' => $storeSettings,
+                'vendorEnabled' => app(VendorFeatureService::class)->isEnabled(),
             ]);
         });
     }

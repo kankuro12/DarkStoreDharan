@@ -9,16 +9,16 @@
         <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-950">Help &amp; How-to</h1>
         <p class="text-slate-500">Everything you need to shop with us, and how to join us as a delivery rider or supplier.</p>
         <nav aria-label="Help topics" class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2">
-            @foreach([
+            @foreach(array_filter([
                 'ordering' => 'How to order',
                 'delivery' => 'Delivery & cities',
                 'payments' => 'Payments',
                 'cancel-return' => 'Cancel & return',
                 'account' => 'Your account',
                 'become-rider' => 'Become a rider',
-                'become-supplier' => 'Supply products',
+                'become-supplier' => ($vendorEnabled ?? true) ? 'Supply products' : null,
                 'contact-help' => 'Still need help?',
-            ] as $id => $label)
+            ]) as $id => $label)
                 <a href="#{{ $id }}" class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 hover:text-slate-950 transition">{{ $label }}</a>
             @endforeach
         </nav>
@@ -98,6 +98,7 @@
         <p class="text-slate-500">Keep your license, bluebook and insurance up to date: we remind you 30 and 7 days before they expire, and your account pauses if a required document expires until you upload the renewal.</p>
     </section>
 
+    @if($vendorEnabled ?? true)
     <section id="become-supplier" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200 space-y-3">
         <h2 class="text-lg font-bold text-slate-950">How to supply products to us</h2>
         <p>Local producers, wholesalers and brands can supply products that we stock and sell in our store. You set your supply price; we handle storage, selling, delivery and customer service.</p>
@@ -116,6 +117,7 @@
             <li>Track your stock and sales from <a href="{{ url('/vendor/login') }}" class="font-semibold text-slate-950 underline">Supplier Login</a>. You are paid your supply price for every unit in a delivered order; statements and payments are shown in your account.</li>
         </ol>
     </section>
+    @endif
 
     <section id="contact-help" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200 space-y-3">
         <h2 class="text-lg font-bold text-slate-950">Still need help?</h2>

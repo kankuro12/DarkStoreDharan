@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Cities\Pages;
 
 use App\Filament\Resources\Cities\CityResource;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
@@ -14,7 +15,8 @@ class ManageCities extends ManageRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make(),
+            CreateAction::make()
+                ->visible(fn (): bool => ! CityScope::managedOnly()),
         ];
     }
 

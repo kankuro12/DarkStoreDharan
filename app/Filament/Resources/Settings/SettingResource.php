@@ -6,6 +6,7 @@ use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\Settings\Pages\ManageSettings;
 use App\Models\Setting;
 use App\Services\Payment\PaymentModeService;
+use App\Services\Vendor\VendorFeatureService;
 use Awcodes\Curator\Components\Forms\CuratorPicker;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -33,6 +34,21 @@ class SettingResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
     protected static ?string $recordTitleAttribute = 'keykey';
+
+    public static function canViewAny(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return static::canViewAny() ? parent::getGloballySearchableAttributes() : [];
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -106,12 +122,12 @@ class SettingResource extends Resource
             ]);
     }
 
-    /** Delivery charge and payment mode keys are managed on their own super-admin pages, not as raw settings. */
+    /** Delivery charge, payment mode, and vendor feature keys are managed on their own super-admin pages, not as raw settings. */
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
             ->where('key', 'not like', 'delivery\_%')
-            ->whereNotIn('key', [PaymentModeService::SETTING, PaymentModeService::HOLD_SETTING]);
+            ->whereNotIn('key', [PaymentModeService::SETTING, PaymentModeService::HOLD_SETTING, VendorFeatureService::SETTING]);
     }
 
     public static function getPages(): array

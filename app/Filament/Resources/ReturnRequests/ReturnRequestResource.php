@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ReturnRequests;
 use App\Filament\Resources\ReturnRequests\Pages\ManageReturnRequests;
 use App\Models\ReturnRequest;
 use App\Services\Returns\ReturnService;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -25,6 +26,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class ReturnRequestResource extends Resource
 {
@@ -35,7 +37,8 @@ class ReturnRequestResource extends Resource
     protected static ?string $navigationLabel = 'Return Requests';
 
     /**
-     * Warehouse managers only see returns for orders fulfilled by their store.
+     * Warehouse managers only see returns for orders fulfilled by their store;
+     * city-scoped staff only see returns for orders in their city.
      */
     public static function getEloquentQuery(): Builder
     {
@@ -46,7 +49,27 @@ class ReturnRequestResource extends Resource
                     'order',
                     fn (Builder $orders) => $orders->where('warehouse_id', $warehouseId)
                 )
+            )
+            ->when(
+                CityScope::managedCityId(),
+                fn (Builder $query, int $cityId) => $query->whereHas(
+                    'order',
+                    fn (Builder $orders) => $orders->where('city_id', $cityId)
+                )
             );
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record instanceof ReturnRequest
+            && $record->order !== null
+            && WarehouseScope::canAccessWarehouse($record->order->warehouse_id)
+            && CityScope::canAccessCity($record->order->city_id);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
     }
 
     public static function form(Schema $schema): Schema
@@ -54,7 +77,13 @@ class ReturnRequestResource extends Resource
         return $schema
             ->components([
                 Select::make('order_id')
-                    ->relationship('order', 'order_number')
+                    ->relationship(
+                        'order',
+                        'order_number',
+                        fn (Builder $query) => $query
+                            ->when(WarehouseScope::managedWarehouseId(), fn (Builder $q, int $whId) => $q->where('warehouse_id', $whId))
+                            ->when(CityScope::managedCityId(), fn (Builder $q, int $cityId) => $q->where('city_id', $cityId))
+                    )
                     ->required(),
                 Select::make('customer_id')
                     ->relationship('customer', 'name'),

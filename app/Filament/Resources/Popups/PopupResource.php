@@ -33,6 +33,21 @@ class PopupResource extends Resource
 
     protected static ?string $navigationLabel = 'Storefront popups';
 
+    public static function canViewAny(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return static::canViewAny() ? parent::getGloballySearchableAttributes() : [];
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([

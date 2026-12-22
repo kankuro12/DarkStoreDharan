@@ -5,6 +5,7 @@ namespace App\Filament\Resources\FreeDeliveryRules;
 use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\FreeDeliveryRules\Pages\ManageFreeDeliveryRules;
 use App\Models\FreeDeliveryRule;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -19,6 +20,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class FreeDeliveryRuleResource extends Resource
 {
@@ -29,6 +32,22 @@ class FreeDeliveryRuleResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTruck;
 
     protected static ?string $navigationLabel = 'Free Delivery Matrix';
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(CityScope::managedCityId(), fn (Builder $query, int $cityId) => $query->where('city_id', $cityId));
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record instanceof FreeDeliveryRule && CityScope::canAccessCity($record->city_id);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -42,6 +61,10 @@ class FreeDeliveryRuleResource extends Resource
                 Select::make('city_id')
                     ->label('City')
                     ->relationship('city', 'name')
+                    ->default(fn (): ?int => CityScope::managedCityId())
+                    ->disabled(fn (): bool => CityScope::managedOnly())
+                    ->dehydrated()
+                    ->required(fn (): bool => CityScope::managedOnly())
                     ->searchable()
                     ->helperText('Leave empty to apply in every city.'),
                 Toggle::make('active')
@@ -104,7 +127,14 @@ class FreeDeliveryRuleResource extends Resource
                 //
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->mutateDataUsing(function (array $data): array {
+                        if ($cityId = CityScope::managedCityId()) {
+                            $data['city_id'] = $cityId;
+                        }
+
+                        return $data;
+                    }),
                 DeleteAction::make(),
             ])
             ->toolbarActions([

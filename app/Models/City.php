@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -81,6 +82,16 @@ class City extends Model
     public function deliveryAgents(): HasMany
     {
         return $this->hasMany(DeliveryAgent::class);
+    }
+
+    public function admins(): HasMany
+    {
+        return $this->hasMany(User::class)->where('role', UserRole::Admin);
+    }
+
+    public function staff(): HasMany
+    {
+        return $this->hasMany(User::class);
     }
 
     public function scopeActive($query)

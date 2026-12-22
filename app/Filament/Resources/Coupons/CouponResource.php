@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Coupons;
 use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\Coupons\Pages\ManageCoupons;
 use App\Models\Coupon;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -18,6 +19,8 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class CouponResource extends Resource
 {
@@ -27,6 +30,22 @@ class CouponResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(CityScope::managedCityId(), fn (Builder $query, int $cityId) => $query->where('city_id', $cityId));
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record instanceof Coupon && CityScope::canAccessCity($record->city_id);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema
@@ -34,7 +53,11 @@ class CouponResource extends Resource
                 TextInput::make('code')
                     ->required(),
                 Select::make('city_id')
-                    ->relationship('city', 'name'),
+                    ->relationship('city', 'name')
+                    ->default(fn (): ?int => CityScope::managedCityId())
+                    ->disabled(fn (): bool => CityScope::managedOnly())
+                    ->dehydrated()
+                    ->required(fn (): bool => CityScope::managedOnly()),
                 TextInput::make('discount_type')
                     ->required()
                     ->default('fixed'),
@@ -107,7 +130,14 @@ class CouponResource extends Resource
                 //
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->mutateDataUsing(function (array $data): array {
+                        if ($cityId = CityScope::managedCityId()) {
+                            $data['city_id'] = $cityId;
+                        }
+
+                        return $data;
+                    }),
                 DeleteAction::make(),
             ])
             ->toolbarActions([

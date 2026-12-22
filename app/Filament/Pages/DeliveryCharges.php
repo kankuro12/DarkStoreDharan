@@ -7,6 +7,7 @@ use App\Models\City;
 use App\Models\DeliveryWeightSlab;
 use App\Models\Setting;
 use App\Services\Delivery\DeliveryFeeCalculator;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
@@ -45,18 +46,21 @@ class DeliveryCharges extends Page
 
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->isSuperAdmin();
+        $user = auth()->user();
+
+        return (bool) ($user?->isSuperAdmin() || $user?->isCityAdmin());
     }
 
     public function mount(): void
     {
         $calculator = app(DeliveryFeeCalculator::class);
+        $initialScope = CityScope::managedCityId() ? (string) CityScope::managedCityId() : self::SCOPE_SYSTEM;
 
         $this->form->fill([
             'mode' => $calculator->mode(),
             'default_weight_kg' => $calculator->defaultWeightKg(),
-            'scope' => self::SCOPE_SYSTEM,
-            ...$this->scopeState(self::SCOPE_SYSTEM),
+            'scope' => $initialScope,
+            ...$this->scopeState($initialScope),
         ]);
     }
 
@@ -75,6 +79,7 @@ class DeliveryCharges extends Page
                                 DeliveryFeeCalculator::MODE_AREA => 'Per area: each area\'s own fee (Delivery Zones), or the city default fee',
                                 DeliveryFeeCalculator::MODE_WEIGHT => 'Weight based: cart weight matched against the weight slabs below',
                             ])
+                            ->disabled(fn (): bool => CityScope::managedOnly())
                             ->required(),
                         TextInput::make('default_weight_kg')
                             ->label('Default product weight (kg)')
@@ -82,6 +87,7 @@ class DeliveryCharges extends Page
                             ->numeric()
                             ->minValue(0.001)
                             ->step(0.001)
+                            ->disabled(fn (): bool => CityScope::managedOnly())
                             ->required(),
                     ]),
                 Section::make('Weight slabs')
@@ -93,6 +99,7 @@ class DeliveryCharges extends Page
                             ->options(fn () => $this->scopeOptions())
                             ->helperText('Save before switching, or unsaved rows are lost. A city with no rows uses the system default slabs.')
                             ->selectablePlaceholder(false)
+                            ->disabled(fn (): bool => CityScope::managedOnly())
                             ->required()
                             ->live()
                             ->afterStateUpdated(function (?string $state, Set $set) {
@@ -124,8 +131,16 @@ class DeliveryCharges extends Page
     public function save(): void
     {
         $state = $this->form->getState();
-        $scope = (string) ($state['scope'] ?? self::SCOPE_SYSTEM);
-        $cityId = $scope === self::SCOPE_SYSTEM ? null : (int) $scope;
+        $managedCityId = CityScope::managedCityId();
+
+        if ($managedCityId !== null) {
+            $scope = (string) $managedCityId;
+            $cityId = $managedCityId;
+        } else {
+            $scope = (string) ($state['scope'] ?? self::SCOPE_SYSTEM);
+            $cityId = $scope === self::SCOPE_SYSTEM ? null : (int) $scope;
+        }
+
         $city = $cityId ? City::findOrFail($cityId) : null;
 
         $slabs = collect($state['slabs'] ?? [])
@@ -140,9 +155,11 @@ class DeliveryCharges extends Page
         $overflow = max(0.0, (float) ($state['overflow_per_kg'] ?? 0));
         $before = $this->auditSnapshot($cityId);
 
-        DB::transaction(function () use ($state, $cityId, $city, $slabs, $overflow) {
-            $this->putSetting(DeliveryFeeCalculator::SETTING_MODE, $state['mode']);
-            $this->putSetting(DeliveryFeeCalculator::SETTING_DEFAULT_WEIGHT, (string) (float) $state['default_weight_kg']);
+        DB::transaction(function () use ($state, $managedCityId, $cityId, $city, $slabs, $overflow) {
+            if ($managedCityId === null) {
+                $this->putSetting(DeliveryFeeCalculator::SETTING_MODE, $state['mode']);
+                $this->putSetting(DeliveryFeeCalculator::SETTING_DEFAULT_WEIGHT, (string) (float) $state['default_weight_kg']);
+            }
 
             DeliveryWeightSlab::forScope($cityId)->delete();
             foreach ($slabs as $slab) {
@@ -186,6 +203,10 @@ class DeliveryCharges extends Page
     /** @return array<string, string> */
     protected function scopeOptions(): array
     {
+        if ($cityId = CityScope::managedCityId()) {
+            return [(string) $cityId => CityScope::managedCityName() ?? 'City'];
+        }
+
         return [self::SCOPE_SYSTEM => 'System default (all cities without their own)']
             + City::orderBy('name')->pluck('name', 'id')->mapWithKeys(fn ($name, $id) => [(string) $id => $name])->all();
     }

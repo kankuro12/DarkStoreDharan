@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\Warehouse;
 use App\Services\Inventory\InventoryService;
+use App\Support\CityScope;
 use App\Support\WarehouseScope;
 use Filament\Actions\Action;
 use Filament\Actions\ExportAction;
@@ -31,15 +32,34 @@ class ManageInventories extends ManageRecords
 
     public ?int $warehouseId = null;
 
+    private function accessibleWarehousesQuery(): Builder
+    {
+        return Warehouse::query()
+            ->where('status', 'active')
+            ->when(
+                WarehouseScope::managedWarehouseId(),
+                fn (Builder $query, int $warehouseId) => $query->whereKey($warehouseId)
+            )
+            ->when(
+                CityScope::managedCityId(),
+                fn (Builder $query, int $cityId) => $query->whereHas('cities', fn (Builder $cities) => $cities->whereKey($cityId))
+            );
+    }
+
     public function mount(): void
     {
         parent::mount();
 
-        // A warehouse manager is pinned to their store; everyone else keeps
-        // their own warehouse default or the first active store.
+        // A warehouse manager is pinned to their store; city-scoped staff stay
+        // within their city's stores; everyone else defaults to their store or first active.
+        $userWarehouseId = auth()->user()?->warehouse_id;
+        $defaultUserWarehouse = ($userWarehouseId && WarehouseScope::canAccessWarehouse($userWarehouseId))
+            ? $userWarehouseId
+            : null;
+
         $this->warehouseId = WarehouseScope::managedWarehouseId()
-            ?? auth()->user()?->warehouse_id
-            ?? Warehouse::query()->where('status', 'active')->value('id');
+            ?? $defaultUserWarehouse
+            ?? $this->accessibleWarehousesQuery()->orderBy('name')->value('id');
     }
 
     /**
@@ -48,14 +68,19 @@ class ManageInventories extends ManageRecords
      */
     protected function getTableQuery(): Builder|Relation|null
     {
+        if (! $this->warehouseId || ! WarehouseScope::canAccessWarehouse($this->warehouseId)) {
+            return parent::getTableQuery()?->whereRaw('1 = 0');
+        }
+
         return parent::getTableQuery()?->where('inventories.warehouse_id', $this->warehouseId);
     }
 
     public function updatedWarehouseId(): void
     {
-        // Warehouse managers stay pinned; ignore attempts to switch stores.
-        if (WarehouseScope::managedOnly()) {
-            $this->warehouseId = WarehouseScope::managedWarehouseId();
+        // Warehouse managers and city-scoped staff stay within allowed stores.
+        if (WarehouseScope::managedOnly() || ! WarehouseScope::canAccessWarehouse($this->warehouseId)) {
+            $this->warehouseId = WarehouseScope::managedWarehouseId()
+                ?? $this->accessibleWarehousesQuery()->orderBy('name')->value('id');
 
             return;
         }
@@ -66,7 +91,7 @@ class ManageInventories extends ManageRecords
     public function getHeader(): ?View
     {
         return view('filament.resources.inventories-header', [
-            'warehouses' => Warehouse::query()->where('status', 'active')->orderBy('name')->get(),
+            'warehouses' => $this->accessibleWarehousesQuery()->orderBy('name')->get(),
             'locked' => WarehouseScope::managedOnly(),
             'stats' => $this->getStats(),
         ]);
@@ -150,6 +175,8 @@ class ManageInventories extends ManageRecords
                         ->required(),
                 ])
                 ->action(function (array $data) {
+                    abort_unless($this->warehouseId && WarehouseScope::canAccessWarehouse($this->warehouseId), 403);
+
                     app(InventoryService::class)->adjustStock(
                         (int) $this->warehouseId,
                         (int) $data['product_variant_id'],

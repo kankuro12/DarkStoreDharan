@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\UserRole;
+use App\Models\City;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -58,7 +59,7 @@ class ManageAdminsCommand extends Command
 
     protected function listStaff()
     {
-        $staff = User::where('role', '!=', UserRole::Customer)->get();
+        $staff = User::with('city')->where('role', '!=', UserRole::Customer)->get();
 
         if ($staff->isEmpty()) {
             $this->warn('No staff members found.');
@@ -66,12 +67,14 @@ class ManageAdminsCommand extends Command
             return;
         }
 
-        $headers = ['ID', 'Name', 'Email', 'Role'];
+        $headers = ['ID', 'Name', 'Email', 'Role', 'City', 'Active'];
         $rows = $staff->map(fn ($user) => [
             $user->id,
             $user->name,
             $user->email,
             $user->role->label(),
+            $user->city?->name ?? 'All cities',
+            $user->isActive() ? 'Yes' : 'No',
         ])->toArray();
 
         table($headers, $rows);
@@ -102,11 +105,31 @@ class ManageAdminsCommand extends Command
             default: UserRole::SuperAdmin->value
         );
 
+        $role = UserRole::tryFrom($roleValue);
+        $cityId = null;
+
+        if ($role === UserRole::Admin) {
+            $cities = City::orderBy('name')->pluck('name', 'id')->toArray();
+
+            if (empty($cities)) {
+                $this->warn('No cities found. Create a city before creating a City Admin.');
+
+                return;
+            }
+
+            $cityId = (int) select(
+                label: 'Select City for Admin',
+                options: $cities,
+            );
+        }
+
         $user = User::create([
             'name' => $name,
             'email' => $email,
             'password' => Hash::make($pass),
-            'role' => UserRole::tryFrom($roleValue),
+            'role' => $role,
+            'city_id' => $cityId,
+            'is_active' => true,
         ]);
 
         $this->info("Successfully created {$user->role->label()} {$user->name}.");
@@ -146,8 +169,37 @@ class ManageAdminsCommand extends Command
             return;
         }
 
-        if (confirm("Are you sure you want to change {$user->name}'s role to ".UserRole::tryFrom($roleValue)->label().'?')) {
-            $user->update(['role' => UserRole::tryFrom($roleValue)]);
+        $newRole = UserRole::tryFrom($roleValue);
+
+        if ($user->isSuperAdmin() && $newRole !== UserRole::SuperAdmin && $this->isLastActiveSuperAdmin($user)) {
+            $this->error('Cannot change the role of the last active Super Admin.');
+
+            return;
+        }
+
+        $cityId = $user->city_id;
+
+        if ($newRole === UserRole::Admin) {
+            $cities = City::orderBy('name')->pluck('name', 'id')->toArray();
+
+            if (empty($cities)) {
+                $this->warn('No cities found. Create a city before promoting to City Admin.');
+
+                return;
+            }
+
+            $cityId = (int) select(
+                label: 'Select City for Admin',
+                options: $cities,
+                default: $user->city_id && isset($cities[$user->city_id]) ? $user->city_id : array_key_first($cities),
+            );
+        }
+
+        if (confirm("Are you sure you want to change {$user->name}'s role to ".$newRole->label().'?')) {
+            $user->update([
+                'role' => $newRole,
+                'city_id' => $newRole === UserRole::SuperAdmin ? null : $cityId,
+            ]);
             $this->info("Successfully updated {$user->name}'s role.");
         }
     }
@@ -180,10 +232,25 @@ class ManageAdminsCommand extends Command
 
         $user = User::find($userId);
 
+        if ($user->isSuperAdmin() && $this->isLastActiveSuperAdmin($user)) {
+            $this->error('Cannot demote the last active Super Admin.');
+
+            return;
+        }
+
         if (confirm("Are you sure you want to demote {$user->name} to Customer?")) {
             $user->update(['role' => UserRole::Customer]);
             $this->info("Successfully demoted {$user->name} to Customer.");
         }
+    }
+
+    protected function isLastActiveSuperAdmin(User $user): bool
+    {
+        return ! User::query()
+            ->where('role', UserRole::SuperAdmin)
+            ->where('is_active', true)
+            ->whereKeyNot($user->id)
+            ->exists();
     }
 
     protected function changePassword()

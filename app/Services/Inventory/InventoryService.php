@@ -6,6 +6,9 @@ use App\Enums\InventoryMovementType;
 use App\Exceptions\OutOfStockException;
 use App\Models\AuditLog;
 use App\Models\Inventory;
+use App\Models\User;
+use App\Support\WarehouseScope;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -37,6 +40,8 @@ class InventoryService
         string $reason,
         ?int $userId = null
     ): Inventory {
+        $this->authorizeWarehouse($warehouseId, $userId);
+
         return DB::transaction(function () use ($warehouseId, $variantId, $quantityDelta, $reason, $userId) {
             $inventory = $this->lockOrCreateInventory($warehouseId, $variantId);
 
@@ -81,6 +86,39 @@ class InventoryService
     }
 
     /**
+     * Set a variant's stock to an exact target quantity and reorder level for a warehouse.
+     * Any quantity change flows through the immutable stock ledger and audit log.
+     */
+    public function syncStock(
+        int $warehouseId,
+        int $variantId,
+        int $targetQuantity,
+        int $reorderLevel,
+        string $reason,
+        ?int $userId = null
+    ): Inventory {
+        $this->authorizeWarehouse($warehouseId, $userId);
+
+        return DB::transaction(function () use ($warehouseId, $variantId, $targetQuantity, $reorderLevel, $reason, $userId): Inventory {
+            $inventory = $this->lockOrCreateInventory($warehouseId, $variantId);
+            $safeTarget = max((int) $inventory->reserved_quantity, max(0, $targetQuantity));
+            $safeReorder = max(0, $reorderLevel);
+            $delta = $safeTarget - (int) $inventory->quantity;
+
+            if ($delta !== 0) {
+                $inventory = $this->adjustStock($warehouseId, $variantId, $delta, $reason, $userId);
+            }
+
+            if ((int) $inventory->reorder_level !== $safeReorder) {
+                $inventory->reorder_level = $safeReorder;
+                $inventory->save();
+            }
+
+            return $inventory;
+        });
+    }
+
+    /**
      * Move stock between two warehouses as a single paired ledger transfer.
      * Only unreserved stock can leave the source warehouse.
      */
@@ -99,6 +137,9 @@ class InventoryService
         if ($fromWarehouseId === $toWarehouseId) {
             throw new InvalidArgumentException('Source and destination warehouse must be different.');
         }
+
+        $this->authorizeWarehouse($fromWarehouseId, $userId);
+        $this->authorizeWarehouse($toWarehouseId, $userId);
 
         DB::transaction(function () use ($fromWarehouseId, $toWarehouseId, $variantId, $quantity, $reason, $userId) {
             $source = Inventory::where('warehouse_id', $fromWarehouseId)
@@ -155,6 +196,15 @@ class InventoryService
                 $userId
             );
         });
+    }
+
+    private function authorizeWarehouse(int $warehouseId, ?int $userId = null): void
+    {
+        $actor = $userId !== null ? User::find($userId) : auth()->user();
+
+        if ($actor instanceof User && ! WarehouseScope::canManageStock($warehouseId, $actor)) {
+            throw new AuthorizationException('You are not authorized to change stock for this warehouse.');
+        }
     }
 
     private function lockOrCreateInventory(int $warehouseId, int $variantId): Inventory

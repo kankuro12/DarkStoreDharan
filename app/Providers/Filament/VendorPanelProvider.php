@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Shared\PhoneOrEmailLogin;
 use App\Filament\Vendor\Pages\Auth\VendorRegister;
 use App\Http\Middleware\EnsureVendorApproved;
+use App\Http\Middleware\EnsureVendorFeatureEnabled;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -18,6 +19,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /** Supplier portal on its own `vendor` guard; staff, riders and customers cannot use it. */
@@ -34,7 +36,7 @@ class VendorPanelProvider extends PanelProvider
             ->authGuard('vendor')
             ->authPasswordBroker('vendors')
             ->brandName('DarkStore Supplier Portal')
-            ->brandLogo(fn () => new \Illuminate\Support\HtmlString('<span style="display:flex;align-items:center;gap:.5rem;font-weight:700"><img src="'.asset('images/logo-icon.png').'" alt="" style="height:2rem">DarkStore Supplier Portal</span>'))
+            ->brandLogo(fn () => new HtmlString('<span style="display:flex;align-items:center;gap:.5rem;font-weight:700"><img src="'.asset('images/logo-icon.png').'" alt="" style="height:2rem">DarkStore Supplier Portal</span>'))
             ->favicon(asset('images/logo-icon.png'))
             ->colors([
                 'primary' => Color::Indigo,
@@ -46,6 +48,7 @@ class VendorPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->middleware([
+                EnsureVendorFeatureEnabled::class,
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,

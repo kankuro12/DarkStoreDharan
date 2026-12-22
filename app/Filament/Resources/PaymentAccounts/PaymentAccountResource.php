@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PaymentAccounts;
 
 use App\Filament\Resources\PaymentAccounts\Pages\ManagePaymentAccounts;
 use App\Models\PaymentAccount;
+use App\Support\CityScope;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -21,6 +22,8 @@ use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * QR codes and bank accounts shown to customers after ordering in post-payment mode.
@@ -40,7 +43,44 @@ class PaymentAccountResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return (bool) auth()->user()?->isSuperAdmin();
+        $user = auth()->user();
+
+        return (bool) ($user?->isSuperAdmin() || $user?->isCityAdmin());
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(
+                CityScope::managedCityId(),
+                fn (Builder $query, int $cityId) => $query->whereHas('cities', fn (Builder $cities) => $cities->whereKey($cityId))
+            );
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        if (! $record instanceof PaymentAccount) {
+            return false;
+        }
+
+        $cityId = CityScope::managedCityId();
+
+        if ($cityId === null) {
+            return (bool) auth()->user()?->isSuperAdmin();
+        }
+
+        return $record->cities()->whereKey($cityId)->exists()
+            && ! $record->cities()->whereKeyNot($cityId)->exists();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
     }
 
     public static function form(Schema $schema): Schema
@@ -61,6 +101,7 @@ class PaymentAccountResource extends Resource
                     ->relationship('cities', 'name')
                     ->multiple()
                     ->preload()
+                    ->visible(fn (): bool => (bool) auth()->user()?->isSuperAdmin())
                     ->helperText('Leave empty to show this account in every city.')
                     ->columnSpanFull(),
                 FileUpload::make('qr_image')
@@ -99,11 +140,13 @@ class PaymentAccountResource extends Resource
                 TextColumn::make('type')->badge()->formatStateUsing(fn (string $state) => $state === PaymentAccount::TYPE_QR ? 'QR' : 'Bank'),
                 TextColumn::make('account_number')->label('Account no.')->toggleable(),
                 TextColumn::make('cities.name')->label('Cities')->badge()->placeholder('All cities'),
-                ToggleColumn::make('is_active')->label('Active'),
+                ToggleColumn::make('is_active')
+                    ->label('Active')
+                    ->disabled(fn (PaymentAccount $record): bool => ! static::canEdit($record)),
             ])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()->visible(fn (PaymentAccount $record): bool => static::canEdit($record)),
+                DeleteAction::make()->visible(fn (PaymentAccount $record): bool => static::canDelete($record)),
             ]);
     }
 
