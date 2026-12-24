@@ -54,6 +54,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   List<Map<String, dynamic>> _categories = [];
   List<Map<String, dynamic>> _brands = [];
+  bool _brandsEnabled = false;
   Map<String, dynamic>? _product;
 
   bool _loading = true;
@@ -96,6 +97,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       final options = await session.call('GET', '/catalog-options');
       _categories = ((options['categories'] as List?) ?? []).cast<Map<String, dynamic>>();
       _brands = ((options['brands'] as List?) ?? []).cast<Map<String, dynamic>>();
+      _brandsEnabled = options['brands_enabled'] is bool
+          ? options['brands_enabled'] as bool
+          : _brands.isNotEmpty;
 
       if (!_isNew) {
         final body = await session.call('GET', '/products/${widget.productId}');
@@ -138,7 +142,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final payload = {
       'name': _name.text.trim(),
       'category_id': _categoryId,
-      'brand_id': _brandId,
+      if (_brandsEnabled) 'brand_id': _brandId,
       'description': _description.text.trim(),
       'variants': [for (final p in _packs) p.toJson()],
     };
@@ -187,17 +191,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   items: [for (final c in _categories) DropdownMenuItem(value: c['id'] as int, child: Text('${c['name']}'))],
                   onChanged: _editable ? (v) => setState(() => _categoryId = v) : null,
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<int?>(
-                  initialValue: _brands.any((b) => b['id'] == _brandId) ? _brandId : null,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: 'Brand (optional)', errorText: _err('brand_id')),
-                  items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('No brand')),
-                    for (final b in _brands) DropdownMenuItem<int?>(value: b['id'] as int, child: Text('${b['name']}')),
-                  ],
-                  onChanged: _editable ? (v) => setState(() => _brandId = v) : null,
-                ),
+                if (_brandsEnabled) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int?>(
+                    initialValue: _brands.any((b) => b['id'] == _brandId) ? _brandId : null,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: 'Brand (optional)', errorText: _err('brand_id')),
+                    items: [
+                      const DropdownMenuItem<int?>(value: null, child: Text('No brand')),
+                      for (final b in _brands) DropdownMenuItem<int?>(value: b['id'] as int, child: Text('${b['name']}')),
+                    ],
+                    onChanged: _editable ? (v) => setState(() => _brandId = v) : null,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextField(
                   controller: _description,

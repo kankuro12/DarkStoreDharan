@@ -39,7 +39,10 @@ class CityCatalogService
             ];
         }
 
-        $query = Product::with(['category', 'brand', 'variants.prices'])
+        $brandsEnabled = (bool) config('catalog.brands_enabled');
+        $relations = $brandsEnabled ? ['category', 'brand', 'variants.prices'] : ['category', 'variants.prices'];
+
+        $query = Product::with($relations)
             ->where('status', 'active');
 
         if ($categoryId) {
@@ -119,7 +122,7 @@ class CityCatalogService
                     'name' => $product->category->name,
                     'slug' => $product->category->slug,
                 ] : null,
-                'brand' => $product->brand ? [
+                'brand' => ($brandsEnabled && $product->brand) ? [
                     'id' => $product->brand->id,
                     'name' => $product->brand->name,
                 ] : null,
@@ -158,7 +161,10 @@ class CityCatalogService
 
         $warehouseIds = $city->activeWarehouses->pluck('id')->toArray();
 
-        $product = Product::with(['category', 'brand', 'variants.prices'])
+        $brandsEnabled = (bool) config('catalog.brands_enabled');
+        $relations = $brandsEnabled ? ['category', 'brand', 'variants.prices'] : ['category', 'variants.prices'];
+
+        $product = Product::with($relations)
             ->where('slug', $slug)
             ->where('status', 'active')
             ->first();
@@ -207,7 +213,7 @@ class CityCatalogService
             'gallery_images' => $product->gallery_images,
             'description' => $product->description,
             'category' => $product->category,
-            'brand' => $product->brand,
+            'brand' => $brandsEnabled ? $product->brand : null,
             'is_available' => $productHasStock,
             'city_name' => $city->name,
             'estimated_minutes' => $city->estimated_delivery_minutes,

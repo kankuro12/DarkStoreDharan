@@ -36,7 +36,7 @@
             <a href="#floor-ops">4. Warehouse Floor Operations</a>
             <a href="#products">5. Products &amp; Variants</a>
             <a href="#import">6. Importing Products (CSV)</a>
-            <a href="#categories">7. Categories &amp; Brands</a>
+            <a href="#categories">7. Categories{{ config('catalog.brands_enabled') ? ' & Brands' : '' }}</a>
             <a href="#inventory">8. Inventory</a>
             <a href="#cities">9. Cities &amp; Warehouses</a>
             <a href="#delivery">10. Delivery Agents</a>
@@ -128,7 +128,7 @@
 
         <h2 id="products">5. Products &amp; Variants</h2>
         <p>
-            A <strong>Product</strong> is the shelf concept (name, brand, category, photo). A <strong>variant</strong>
+            A <strong>Product</strong> is the shelf concept (name,{{ config('catalog.brands_enabled') ? ' brand,' : '' }} category, photo). A <strong>variant</strong>
             is a buyable pack size (500ml bottle, 1kg bag…) with its own SKU, barcode and price.
         </p>
         <h3>Create / edit a product</h3>
@@ -136,7 +136,7 @@
             <li>Products → <strong>New product</strong>.</li>
             <li>Type the <strong>name</strong> — the slug (used in the storefront URL) is filled automatically for new
                 products; you can adjust it.</li>
-            <li>Choose brand and category, set the status: <code>active</code> (visible), <code>inactive</code>
+            <li>Choose {{ config('catalog.brands_enabled') ? 'brand and ' : '' }}category, set the status: <code>active</code> (visible), <code>inactive</code>
                 (hidden) or <code>draft</code>.</li>
             <li>Pick a <strong>primary image</strong> and any <strong>gallery images</strong> from the media library
                 (upload new ones right in the picker).</li>
@@ -166,23 +166,27 @@
                 <tr><td>Product Name</td><td>Yes</td><td>The product title.</td></tr>
                 <tr><td>Slug</td><td>No</td><td>Leave blank to generate from the name. An existing slug is updated, not duplicated.</td></tr>
                 <tr><td>Category</td><td>No</td><td>Must exactly match an existing category name.</td></tr>
+                @if(config('catalog.brands_enabled'))
                 <tr><td>Brand</td><td>No</td><td>Must exactly match an existing brand name.</td></tr>
+                @endif
                 <tr><td>Description</td><td>No</td><td>Up to 5000 characters.</td></tr>
                 <tr><td>Status</td><td>No</td><td><code>active</code>, <code>inactive</code> or <code>draft</code>. Defaults to active.</td></tr>
                 <tr><td>Image URL</td><td>No</td><td>Direct link to a photo; add it later from the media library if blank.</td></tr>
             </tbody>
         </table>
-        <div class="note">Create the categories and brands first — the importer will not invent them. After import,
+        <div class="note">Create the categories{{ config('catalog.brands_enabled') ? ' and brands' : '' }} first — the importer will not invent them. After import,
             add variants (SKUs/prices) and put stock into Inventory; imported products without a variant are not
             sellable yet.</div>
 
-        <h2 id="categories">7. Categories &amp; Brands</h2>
+        <h2 id="categories">7. Categories{{ config('catalog.brands_enabled') ? ' & Brands' : '' }}</h2>
         <ul>
             <li><strong>Categories</strong> — name, slug, sort order, image and status. Set a
                 <strong>parent category</strong> to build a multi-level tree (e.g. Groceries › Rice › Basmati);
                 top-level chips on the storefront open the whole subtree, and products always count toward every
                 ancestor. The table shows the full path, and the system refuses category loops.</li>
+            @if(config('catalog.brands_enabled'))
             <li><strong>Brands</strong> — name and slug only. Used for filtering and product pages.</li>
+            @endif
         </ul>
 
         <h2 id="inventory">8. Inventory &amp; the Stock Ledger</h2>
@@ -327,7 +331,7 @@
                 (pinned to their store, no switcher), Orders (their store only), Inventory &amp; Stock (locked to
                 their store), Stock Ledger (their store only), Warehouses (their own row), Return Requests (their
                 store's orders) and this Manual.</li>
-            <li><strong>Hidden screens:</strong> Products, Categories, Brands, Cities, Coupons, Free Delivery Matrix,
+            <li><strong>Hidden screens:</strong> Products, Categories,{{ config('catalog.brands_enabled') ? ' Brands,' : '' }} Cities, Coupons, Free Delivery Matrix,
                 Delivery Agents, Settings and Audit Logs stay super-admin only.</li>
             <li>Stock actions, transfers and order status changes behave exactly as described above — but always
                 inside their own warehouse.</li>

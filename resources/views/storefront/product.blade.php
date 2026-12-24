@@ -17,7 +17,8 @@
         'description' => $product['description'],
         'brand' => [
             '@type' => 'Brand',
-            'name' => $product['brand']['name'] ?? 'Local Dark Store',
+            'name' => (config('catalog.brands_enabled') ? ($product['brand']['name'] ?? null) : null)
+                ?? ($storeSettings['store_name'] ?? 'DarkStore'),
         ],
         'offers' => [
             '@type' => 'Offer',
@@ -100,9 +101,20 @@
         <!-- Right Column: Product Details & Add to Bag -->
         <div class="space-y-6">
             <div class="space-y-3">
-                <p class="text-xs text-slate-500">
-                    {{ $product['brand']['name'] ?? 'Local Essentials' }}@if($product['category']) · {{ $product['category']['name'] ?? 'Pantry' }}@endif
-                </p>
+                @php
+                    $eyebrowParts = [];
+                    if (config('catalog.brands_enabled')) {
+                        $eyebrowParts[] = $product['brand']['name'] ?? 'Local Essentials';
+                    }
+                    if (! empty($product['category']['name'])) {
+                        $eyebrowParts[] = $product['category']['name'];
+                    }
+                @endphp
+                @if(! empty($eyebrowParts))
+                    <p class="text-xs text-slate-500">
+                        {{ implode(' · ', $eyebrowParts) }}
+                    </p>
+                @endif
 
                 <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-950 leading-tight">
                     {{ $product['name'] }}

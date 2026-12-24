@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Vendor (supplier) app API, mirroring the /vendor web panel: vendors submit products with their
@@ -131,9 +132,12 @@ class VendorController extends Controller
 
     public function options(): JsonResponse
     {
+        $brandsEnabled = (bool) config('catalog.brands_enabled');
+
         return response()->json([
             'categories' => Category::query()->orderBy('name')->get(['id', 'name', 'parent_id']),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name']),
+            'brands_enabled' => $brandsEnabled,
+            'brands' => $brandsEnabled ? Brand::query()->orderBy('name')->get(['id', 'name']) : [],
         ]);
     }
 
@@ -141,11 +145,14 @@ class VendorController extends Controller
     {
         $vendor = $this->vendor($request);
         $data = $this->validateProduct($request);
+        $fields = config('catalog.brands_enabled')
+            ? ['name', 'category_id', 'brand_id', 'description']
+            : ['name', 'category_id', 'description'];
 
-        $product = DB::transaction(function () use ($vendor, $data) {
+        $product = DB::transaction(function () use ($vendor, $data, $fields) {
             $slug = Str::slug($data['name']);
             $product = Product::create([
-                ...collect($data)->only(['name', 'category_id', 'brand_id', 'description'])->all(),
+                ...collect($data)->only($fields)->all(),
                 'vendor_id' => $vendor->id,
                 'status' => 'pending_review',
                 'slug' => Product::where('slug', $slug)->exists() ? $slug.'-'.Str::lower(Str::random(5)) : $slug,
@@ -171,10 +178,13 @@ class VendorController extends Controller
         }
 
         $data = $this->validateProduct($request, $product);
+        $fields = config('catalog.brands_enabled')
+            ? ['name', 'category_id', 'brand_id', 'description']
+            : ['name', 'category_id', 'description'];
 
-        DB::transaction(function () use ($product, $data) {
+        DB::transaction(function () use ($product, $data, $fields) {
             // Any vendor edit goes back to staff review; status/vendor/slug are never vendor-controlled.
-            $product->update([...collect($data)->only(['name', 'category_id', 'brand_id', 'description'])->all(), 'status' => 'pending_review']);
+            $product->update([...collect($data)->only($fields)->all(), 'status' => 'pending_review']);
 
             $keep = [];
             foreach ($data['variants'] as $variant) {
@@ -215,10 +225,9 @@ class VendorController extends Controller
     {
         $ownVariantIds = $product?->variants()->pluck('id')->all() ?? [];
 
-        $data = $request->validate([
+        $rules = [
             'name' => 'required|string|max:200',
             'category_id' => 'required|integer|exists:categories,id',
-            'brand_id' => 'nullable|integer|exists:brands,id',
             'description' => 'nullable|string|max:5000',
             'variants' => 'required|array|min:1|max:20',
             'variants.*.id' => ['nullable', 'integer', Rule::in($ownVariantIds)],
@@ -227,7 +236,13 @@ class VendorController extends Controller
             'variants.*.barcode' => 'nullable|string|max:60',
             'variants.*.weight_kg' => 'nullable|numeric|min:0',
             'variants.*.supply_price' => 'required|numeric|min:1',
-        ], [
+        ];
+
+        if (config('catalog.brands_enabled')) {
+            $rules['brand_id'] = 'nullable|integer|exists:brands,id';
+        }
+
+        $data = $request->validate($rules, [
             'variants.*.sku.distinct' => 'Each pack needs its own SKU.',
             'variants.*.supply_price.required' => 'Enter your price to DarkStore for every pack.',
         ]);
@@ -239,7 +254,7 @@ class VendorController extends Controller
                 ->exists();
 
             if ($taken) {
-                throw \Illuminate\Validation\ValidationException::withMessages(["variants.$i.sku" => "SKU {$variant['sku']} is already used by another product."]);
+                throw ValidationException::withMessages(["variants.$i.sku" => "SKU {$variant['sku']} is already used by another product."]);
             }
         }
 
@@ -258,15 +273,16 @@ class VendorController extends Controller
 
     private function productDetail(Product $product): array
     {
-        $product->load(['category:id,name', 'brand:id,name', 'variants']);
+        $brandsEnabled = (bool) config('catalog.brands_enabled');
+        $product->load($brandsEnabled ? ['category:id,name', 'brand:id,name', 'variants'] : ['category:id,name', 'variants']);
 
         return [
             'id' => $product->id,
             'name' => $product->name,
             'category_id' => $product->category_id,
             'category' => $product->category?->name,
-            'brand_id' => $product->brand_id,
-            'brand' => $product->brand?->name,
+            'brand_id' => $brandsEnabled ? $product->brand_id : null,
+            'brand' => $brandsEnabled ? $product->brand?->name : null,
             'description' => $product->description,
             'status' => $product->status,
             'status_label' => self::statusLabel($product->status),

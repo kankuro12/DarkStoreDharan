@@ -66,7 +66,8 @@ class ProductResource extends Resource
                             ->helperText('Used in the storefront product URL.'),
                         Select::make('brand_id')
                             ->relationship('brand', 'name')
-                            ->searchable(),
+                            ->searchable()
+                            ->visible(fn (): bool => (bool) config('catalog.brands_enabled')),
                         Select::make('category_id')
                             ->relationship('category', 'name')
                             ->searchable(),
@@ -273,7 +274,8 @@ class ProductResource extends Resource
                     ->sortable(),
                 TextColumn::make('brand.name')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->visible(fn (): bool => (bool) config('catalog.brands_enabled')),
                 TextColumn::make('vendor.legal_name')
                     ->label('Vendor')
                     ->placeholder('DarkStore')
@@ -322,7 +324,8 @@ class ProductResource extends Resource
                     ->visible(fn () => Gate::allows('manage-vendors')),
                 SelectFilter::make('brand_id')
                     ->label('Brand')
-                    ->relationship('brand', 'name'),
+                    ->relationship('brand', 'name')
+                    ->visible(fn (): bool => (bool) config('catalog.brands_enabled')),
             ])
             ->recordActions([
                 ...VendorSubmissionActions::make(),

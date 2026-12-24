@@ -59,7 +59,11 @@ class VendorProductResource extends Resource
         return $schema->components([
             TextInput::make('name')->required()->maxLength(200),
             Select::make('category_id')->relationship('category', 'name')->searchable()->preload()->required(),
-            Select::make('brand_id')->relationship('brand', 'name')->searchable()->preload(),
+            Select::make('brand_id')
+                ->relationship('brand', 'name')
+                ->searchable()
+                ->preload()
+                ->visible(fn (): bool => (bool) config('catalog.brands_enabled')),
             Textarea::make('description')->label('Description, ingredients, storage, origin')->rows(4)->columnSpanFull(),
             Repeater::make('variants')
                 ->relationship()

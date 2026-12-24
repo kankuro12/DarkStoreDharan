@@ -108,7 +108,7 @@ class _SearchScreenState extends State<SearchScreen> {
       body = MessageView(
         icon: Icons.search_off_rounded,
         title: 'No matches for "${_controller.text.trim()}"',
-        message: 'Try a shorter word or a brand name.',
+        message: 'Try a shorter word or a different keyword.',
       );
     } else {
       body = CustomScrollView(

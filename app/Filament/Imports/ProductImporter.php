@@ -17,7 +17,7 @@ class ProductImporter extends Importer
 
     public static function getColumns(): array
     {
-        return [
+        return array_values(array_filter([
             ImportColumn::make('name')
                 ->label('Product Name')
                 ->requiredMapping()
@@ -35,10 +35,12 @@ class ProductImporter extends Importer
                 ->example('Snacks & Beverages')
                 ->helperText('Must exactly match an existing category name, or a "Parent > Child" path; leave blank for none.'),
 
-            ImportColumn::make('brand')
-                ->relationship(resolveUsing: 'name')
-                ->example('Coca-Cola')
-                ->helperText('Must exactly match an existing brand name; leave blank for none.'),
+            config('catalog.brands_enabled')
+                ? ImportColumn::make('brand')
+                    ->relationship(resolveUsing: 'name')
+                    ->example('Coca-Cola')
+                    ->helperText('Must exactly match an existing brand name; leave blank for none.')
+                : null,
 
             ImportColumn::make('description')
                 ->rules(['nullable', 'max:5000'])
@@ -84,7 +86,7 @@ class ProductImporter extends Importer
                 ->rules(['nullable', 'numeric', 'min:0'])
                 ->example('0.55')
                 ->fillRecordUsing(fn () => null),
-        ];
+        ]));
     }
 
     /**

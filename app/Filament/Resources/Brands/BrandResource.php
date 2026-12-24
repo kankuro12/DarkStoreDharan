@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Brands;
 use App\Filament\Concerns\HidesFromWarehouseManagers;
 use App\Filament\Resources\Brands\Pages\ManageBrands;
 use App\Models\Brand;
+use App\Support\WarehouseScope;
 use Awcodes\Curator\Components\Forms\CuratorPicker;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -26,6 +27,21 @@ class BrandResource extends Resource
     protected static ?string $model = Brand::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    public static function canViewAny(): bool
+    {
+        return (bool) config('catalog.brands_enabled') && ! WarehouseScope::managedOnly();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return static::canViewAny() ? parent::getGloballySearchableAttributes() : [];
+    }
 
     public static function form(Schema $schema): Schema
     {
